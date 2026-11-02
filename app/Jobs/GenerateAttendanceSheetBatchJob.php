@@ -104,7 +104,7 @@ class GenerateAttendanceSheetBatchJob implements ShouldQueue
         $token = (string) Str::uuid();
         Storage::disk('local')->put("attendance-sheets/{$token}/{$filename}", $dompdf->output());
 
-        $this->notifySuccess($token, $filename, $employees->count());
+        $this->notifySuccess($token, $filename, $employees, $months);
     }
 
     public function failed(Throwable $e): void
@@ -114,9 +114,14 @@ class GenerateAttendanceSheetBatchJob implements ShouldQueue
             return;
         }
 
+        // Dolgozó/hónap a hibaüzenetben is -- ugyanaz a bizonytalanság-probléma állt
+        // fenn itt is, mint a sikeres értesítésnél (lásd notifySuccess doc-kommentje).
+        $employeeNames = Employee::whereIn('id', $this->employeeIds)->pluck('name');
+        $months = collect($this->months)->sort()->values();
+
         Notification::make()
             ->title('Nem sikerült elkészíteni a jelenléti ívet')
-            ->body($this->label.' — hiba történt a generálás közben, próbáld újra.')
+            ->body($this->describeEmployees($employeeNames).' — '.$this->describePeriod($months).' — hiba történt a generálás közben, próbáld újra.')
             ->icon('heroicon-o-exclamation-triangle')
             ->color('danger')
             ->sendToDatabase($user);
@@ -133,16 +138,28 @@ class GenerateAttendanceSheetBatchJob implements ShouldQueue
         return $this->filenamePrefix.$namePart.'_'.$this->year.'_'.$filenameMonths.'.pdf';
     }
 
-    private function notifySuccess(string $token, string $filename, int $employeeCount): void
+    /**
+     * Korábban a cím/szöveg csak a gombra kattintott bulk action generikus
+     * elnevezését ("Jelenléti ív nyomtatása") tartalmazta -- ha több admin is nyomtatott
+     * egymás után különböző dolgozóknak/hónapoknak, a harang ikon alatt semmi nem
+     * különböztette meg, melyik értesítés melyik kéréshez tartozik. Innentől a dolgozó
+     * neve és a hónap(ok) is megjelenik.
+     */
+    private function notifySuccess(string $token, string $filename, \Illuminate\Support\Collection $employees, \Illuminate\Support\Collection $months): void
     {
         $user = User::find($this->requestedByUserId);
         if (! $user) {
             return;
         }
 
+        $scope = $this->describeEmployees($employees->pluck('name')).' — '.$this->describePeriod($months);
+        $body = $employees->count() > 1
+            ? $scope.' ('.$employees->count().' dolgozó jelenléti íve letölthető)'
+            : $scope.' (jelenléti ív letölthető)';
+
         Notification::make()
             ->title('Elkészült: '.$this->label)
-            ->body($employeeCount.' dolgozó jelenléti íve letölthető.')
+            ->body($body)
             ->icon('heroicon-o-document-check')
             ->color('success')
             ->actions([
@@ -152,6 +169,26 @@ class GenerateAttendanceSheetBatchJob implements ShouldQueue
                     ->openUrlInNewTab(),
             ])
             ->sendToDatabase($user);
+    }
+
+    private function describeEmployees(\Illuminate\Support\Collection $employeeNames): string
+    {
+        if ($employeeNames->count() <= 3) {
+            return $employeeNames->implode(', ');
+        }
+
+        return $employeeNames->take(3)->implode(', ').' és még '.($employeeNames->count() - 3).' fő';
+    }
+
+    private function describePeriod(\Illuminate\Support\Collection $months): string
+    {
+        $monthLabels = [
+            '01' => 'január', '02' => 'február', '03' => 'március', '04' => 'április',
+            '05' => 'május', '06' => 'június', '07' => 'július', '08' => 'augusztus',
+            '09' => 'szeptember', '10' => 'október', '11' => 'november', '12' => 'december',
+        ];
+
+        return $this->year.'. '.$months->map(fn (string $m) => $monthLabels[$m] ?? $m)->implode(', ');
     }
 
     /** A korábbi (7 napnál régebbi) generált fájlok törlése, hogy ne gyűljön a lemezen a személyes adat. */

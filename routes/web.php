@@ -14,6 +14,7 @@ use App\Http\Controllers\AttendanceSheetBatchDownloadController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\SeoController;
 use App\Http\Controllers\Admin\FirmwareUploadController;
+use App\Http\Controllers\Admin\QueueHealthController;
 use App\Http\Controllers\WebsiteInquiryController;
 use App\Http\Middleware\EnsureUserIsAdmin;
 
@@ -38,6 +39,15 @@ Route::get('/admin/attendance-sheet-batch/{token}/{filename}', [AttendanceSheetB
 Route::post('/admin/firmware-upload', [FirmwareUploadController::class, 'store'])
     ->middleware(['auth', EnsureUserIsAdmin::class])
     ->name('admin.firmware.upload');
+
+// A "Beragadt háttérfeladat" admin-értesítés (lásd MonitorQueueHealth) gombjainak
+// célpontjai -- lásd QueueHealthController doc-kommentjét.
+Route::get('/admin/queue-health/clear-cache', [QueueHealthController::class, 'clearScheduleCache'])
+    ->middleware(['auth', EnsureUserIsAdmin::class])
+    ->name('admin.queue-health.clear-cache');
+Route::get('/admin/queue-health/delete-stuck', [QueueHealthController::class, 'deleteStuckJobs'])
+    ->middleware(['auth', EnsureUserIsAdmin::class])
+    ->name('admin.queue-health.delete-stuck');
 
 // 1) Régi /login -> Filament USER login
 Route::get('/login', fn() => redirect()->route('filament.user.auth.login'))->name('login');
