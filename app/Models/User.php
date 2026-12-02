@@ -3,12 +3,14 @@
 namespace App\Models;
 
 use App\Models\Concerns\Auditable;
+use Filament\Models\Contracts\FilamentUser;
+use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Spatie\Permission\Traits\HasRoles;
 
-class User extends Authenticatable
+class User extends Authenticatable implements FilamentUser
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
     use HasFactory, Notifiable, HasRoles, Auditable; // ⬅️ FONTOS: add hozzá a HasRoles-t
@@ -60,6 +62,14 @@ class User extends Authenticatable
     public function isAdmin(): bool
     {
         return ($this->role ?? null) === 'admin';
+    }
+
+    // A User modellnek a Filament FilamentUser kontraktusát kell implementálnia,
+    // különben Filament production környezetben (APP_ENV!=local) MINDENKIT 403-mal
+    // utasít el minden panelen, függetlenül a bejelentkezés sikerétől.
+    public function canAccessPanel(Panel $panel): bool
+    {
+        return $panel->getId() === 'admin' ? $this->isAdmin() : true;
     }
 
     public function employee()
