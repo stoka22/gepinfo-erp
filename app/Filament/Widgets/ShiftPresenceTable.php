@@ -86,6 +86,20 @@ class ShiftPresenceTable extends BaseWidget
                     ->state(fn (Employee $record) => $this->workedHoursTodayFormatted($record->id, $today)), // pl. 07:35
             ])
             ->actions([
+                Tables\Actions\Action::make('dailyDetails')
+                    ->label('')
+                    ->icon('heroicon-o-list-bullet')
+                    ->iconButton()
+                    ->color('gray')
+                    ->tooltip('Napi részletek')
+                    ->modalHeading(fn (Employee $record) => 'Napi részletek — ' . $record->name)
+                    ->modalContent(fn (Employee $record) => view('filament.widgets.shift-presence-daily-details', [
+                        'segments' => $this->segmentsToday($record->id, $today),
+                        'gap'      => $this->gapMinutesTodayFormatted($record->id, $today),
+                    ]))
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Bezárás'),
+
                 Tables\Actions\Action::make('check_in')
                     ->label('')
                     ->icon('heroicon-o-arrow-right-circle')
@@ -157,6 +171,11 @@ class ShiftPresenceTable extends BaseWidget
             ->first();
 
         if (! $open) {
+            \Filament\Notifications\Notification::make()
+                ->title('Nincs nyitott belépés mára ehhez a dolgozóhoz')
+                ->body('Lehet, hogy már kijelentkezett, vagy a lap elavult állapotot mutat -- frissítsd a böngészőt.')
+                ->warning()
+                ->send();
             return;
         }
 
@@ -357,6 +376,40 @@ class ShiftPresenceTable extends BaseWidget
             ->max('end_time');
 
         return $t ? substr($t, 0, 5) : null;
+    }
+
+    /** A nap összes jelenlét-szakasza időrendben (a modal "Napi részletek" listájához). */
+    protected function segmentsToday(int $employeeId, Carbon $today): \Illuminate\Support\Collection
+    {
+        return TimeEntry::where('employee_id', $employeeId)
+            ->where('type', TimeEntryType::Presence->value)
+            ->whereDate('start_date', $today)
+            ->orderBy('start_time')
+            ->get();
+    }
+
+    /**
+     * Az első belépés és utolsó kilépés közötti idő, MÍNUSZ a tényleg ledolgozott idő --
+     * azaz a nap közepén eltelt, bejelentkezés nélküli idő összesen (pl. ebédszünet).
+     * Csak akkor számolható, ha van mai lezárt (kilépéssel rendelkező) szakasz is.
+     */
+    protected function gapMinutesTodayFormatted(int $employeeId, Carbon $today): ?string
+    {
+        $first = $this->firstPresenceStartToday($employeeId, $today);
+        $last  = $this->lastPresenceEndToday($employeeId, $today);
+
+        if (! $first || ! $last) {
+            return null;
+        }
+
+        $span = $first->diffInMinutes($last);
+        $gap  = $span - $this->workedMinutesToday($employeeId, $today);
+
+        if ($gap <= 0) {
+            return null;
+        }
+
+        return sprintf('%02d:%02d', intdiv($gap, 60), $gap % 60);
     }
 
     /** Műszak név (többféle sémát támogat) */
