@@ -567,7 +567,7 @@ protected function firstPresenceStartToday(int $employeeId, Carbon $day): ?Carbo
         ->orderBy('start_time', 'asc')
         ->first(['start_date','start_time']);
     return ($row && $row->start_time)
-    ? \Carbon\Carbon::parse($this->dateString($row->start_date).' '.$row->start_time)
+    ? \Carbon\Carbon::parse($this->dateString($row->start_date).' '.$row->start_time->format('H:i:s'))
     : null;
 }
 
@@ -581,7 +581,7 @@ protected function lastPresenceEndToday(int $employeeId, Carbon $day): ?Carbon
         ->orderBy('end_time', 'desc')
         ->first(['end_date','end_time']);
     return ($row && $row->end_time)
-    ? \Carbon\Carbon::parse($this->dateString($row->end_date).' '.$row->end_time)
+    ? \Carbon\Carbon::parse($this->dateString($row->end_date).' '.$row->end_time->format('H:i:s'))
     : null;
 }
 

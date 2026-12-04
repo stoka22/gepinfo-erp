@@ -11,8 +11,8 @@
         <tbody>
             @forelse ($segments as $segment)
                 <tr class="border-t border-gray-100 dark:border-gray-700">
-                    <td class="py-1 pr-4">{{ $segment->start_time ? substr($segment->start_time, 0, 5) : '—' }}</td>
-                    <td class="py-1 pr-4">{{ $segment->end_time ? substr($segment->end_time, 0, 5) : '—' }}</td>
+                    <td class="py-1 pr-4">{{ $segment->start_time ? $segment->start_time->format('H:i') : '—' }}</td>
+                    <td class="py-1 pr-4">{{ $segment->end_time ? $segment->end_time->format('H:i') : '—' }}</td>
                     <td class="py-1 pr-4">{{ $segment->entry_method === 'card' ? 'Kártya' : 'Irodai' }}</td>
                     <td class="py-1">{{ $segment->hours !== null ? number_format((float) $segment->hours, 2) : '—' }}</td>
                 </tr>
