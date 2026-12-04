@@ -350,6 +350,9 @@ class TimeEntryTable
                     })
                     ->requiresConfirmation()
                     ->icon('heroicon-o-check'),
+
+                Tables\Actions\DeleteBulkAction::make()
+                    ->label('Kijelöltek törlése'),
             ])
             ->defaultSort('start_date', 'desc');
     }
