@@ -53,7 +53,7 @@ class WorkdayResolver
             return true; // áthelyezett munkanap
         }
 
-        $pattern = $employee->shiftPattern;
+        $pattern = $employee->shiftPatternOn($date);
         if ($pattern) {
             return $pattern->appliesToDow($date->dayOfWeekIso - 1);
         }

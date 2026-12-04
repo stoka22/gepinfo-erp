@@ -117,18 +117,24 @@ class OvertimeBalanceService
      * kettős számítás (és az abból eredő eltérés-lehetőség) elkerülésére.
      *
      * @param  Collection<int, TimeEntry>  $entriesForDay
-     * @param  Employee|null  $employee  ha van beállított műszakrendje, a nap első szakaszának
-     *                                    kezdése a műszak hivatalos kezdetéig korlátozódik (nem
-     *                                    azon túl), ha a dolgozó korábban érkezett annál – a fél
-     *                                    órás kerekítés (lásd lent) enélkül a műszakkezdéshez közeli,
+     * @param  Employee|null  $employee  ha a NAP DÁTUMÁRA (ld. Employee::shiftPatternOn()) van
+     *                                    érvényes műszakrendje, a nap első szakaszának kezdése a
+     *                                    műszak hivatalos kezdetéig korlátozódik (nem azon túl),
+     *                                    ha a dolgozó korábban érkezett annál – a fél órás
+     *                                    kerekítés (lásd lent) enélkül a műszakkezdéshez közeli,
      *                                    de korábbi érkezést is részben ledolgozottnak számolná
-     *                                    (pl. 06:00-ás műszaknál 05:29 -> 05:30-ra kerekítve).
+     *                                    (pl. 06:00-ás műszaknál 05:29 -> 05:30-ra kerekítve). A
+     *                                    dátum-alapú feloldás (statikus shift_pattern_id helyett)
+     *                                    azért kell, mert egy kéthetente változó műszak (pl.
+     *                                    napnyugtakor záró délutános péntek) esetén a múltbeli
+     *                                    napokra a MÚLTBAN érvényes idősávval kell számolni.
      * @return array<int, array{start: Carbon, end: Carbon}>  spl_object_id($entry) => intervallum
      */
     private function closedIntervalsForDay(Collection $entriesForDay, ?Employee $employee = null): array
     {
         $sorted = $this->sortEntriesForDay($entriesForDay);
-        $shiftStartHm = $employee?->shiftPattern?->start_time ? substr($employee->shiftPattern->start_time, 0, 5) : null;
+        $shiftStart = $employee && $sorted->isNotEmpty() ? $employee->shiftPatternOn($sorted->first()->start_date) : null;
+        $shiftStartHm = $shiftStart?->start_time ? substr($shiftStart->start_time, 0, 5) : null;
 
         $result = [];
         foreach ($sorted as $i => $entry) {

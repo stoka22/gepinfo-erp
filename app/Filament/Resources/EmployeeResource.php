@@ -69,6 +69,10 @@ class EmployeeResource extends Resource
             $rels[] = \App\Filament\Resources\EmployeeResource\RelationManagers\VacationAllowancesRelationManager::class;
         }
 
+        if (Schema::hasTable('employee_shift_assignments')) {
+            $rels[] = \App\Filament\Resources\EmployeeResource\RelationManagers\ShiftAssignmentsRelationManager::class;
+        }
+
         // Kártyák csak akkor, ha a manager létezik és a tábla is megvan
         if (
             class_exists(\App\Filament\Resources\EmployeeResource\RelationManagers\CardsRelationManager::class)

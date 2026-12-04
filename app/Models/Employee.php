@@ -99,6 +99,31 @@ class Employee extends Model
         return $this->belongsTo(\App\Models\ShiftPattern::class, 'shift_pattern_id');
     }
 
+    public function shiftAssignments(): HasMany
+    {
+        return $this->hasMany(EmployeeShiftAssignment::class)->orderByDesc('valid_from');
+    }
+
+    /**
+     * Az adott napon érvényes műszak minta: a dátum-tartományos hozzárendelések közül az,
+     * amelyiknek az intervallumába esik a dátum (ld. EmployeeShiftAssignment) -- enélkül egy
+     * kéthetente változó műszak (pl. napnyugtakor záró délutános péntek) a statikus
+     * shift_pattern_id felülírásakor a MÚLTBELI napok ledolgozott idejét is a mostani idősávval
+     * számolná. Hozzárendelés hiányában a dolgozó statikus shift_pattern_id-jára esik vissza,
+     * hogy a még nem migrált dolgozóknál a viselkedés változatlan maradjon.
+     */
+    public function shiftPatternOn(\Carbon\CarbonInterface|string $date): ?ShiftPattern
+    {
+        $dateStr = $date instanceof \Carbon\CarbonInterface ? $date->toDateString() : (string) $date;
+
+        $assignment = $this->shiftAssignments()
+            ->where('valid_from', '<=', $dateStr)
+            ->where(fn ($q) => $q->whereNull('valid_to')->orWhere('valid_to', '>=', $dateStr))
+            ->first();
+
+        return $assignment?->shiftPattern ?? $this->shiftPattern;
+    }
+
     public function company()
     {
         return $this->belongsTo(Company::class);

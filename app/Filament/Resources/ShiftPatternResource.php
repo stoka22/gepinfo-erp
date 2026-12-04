@@ -14,7 +14,7 @@ class ShiftPatternResource extends Resource
 {
     protected static ?string $model = ShiftPattern::class;
     protected static ?string $navigationIcon = 'heroicon-o-clock';
-    protected static ?string $navigationGroup = 'Termelés';
+    protected static ?string $navigationGroup = 'Törzsadatok';
     protected static ?string $label = 'Műszak minta';
     protected static ?string $pluralLabel = 'Műszak minták';
 
