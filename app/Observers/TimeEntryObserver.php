@@ -123,6 +123,17 @@ class TimeEntryObserver
         $allForDay = $siblings->concat([$entry]);
         $segmentMinutes = $this->service->segmentMinutesForDay($allForDay);
         $worked = $segmentMinutes[spl_object_id($entry)] ?? 0;
+        // Egy hónapokkal korábbi start_date-hez tartozó bejegyzés (pl. régi worklog-import
+        // maradvány) lezárásakor a kiszámolt óraszám túlcsordítaná a hours oszlopot
+        // (decimal(5,2), max 999.99) és SQL-hibával elszállna a mentés — akár terminál
+        // webhookból, akár admin kézi javításból próbálták lezárni (2026-12-04). Irreálisan
+        // hosszú (>24 órás) szakaszt nem próbálunk elszámolni, hogy a mentés sikeres maradjon.
+        if ($worked > 24 * 60) {
+            $entry->hours = null;
+            $entry->needs_review = true;
+            return;
+        }
+
         $entry->hours = round($worked / 60, 2);
 
         if ($entry->needs_review) {
