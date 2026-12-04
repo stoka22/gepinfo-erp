@@ -3,12 +3,15 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\ShiftPatternResource\Pages;
+use App\Models\EmployeeShiftAssignment;
 use App\Models\ShiftPattern;
+use App\Models\ShiftPatternDay;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Support\HtmlString;
 
 class ShiftPatternResource extends Resource
 {
@@ -51,6 +54,51 @@ class ShiftPatternResource extends Resource
             Forms\Components\TimePicker::make('end_time')
                 ->label('Műszak vége')->seconds(false)->required()
                 ->helperText('Ha a vége kisebb, mint a kezdés, a minta átlóg másnapra.'),
+
+            Forms\Components\Repeater::make('dayOverrides')
+                ->label('Nap-specifikus felülbírálás')
+                ->relationship()
+                ->orderable(false)
+                ->collapsed()
+                ->schema([
+                    Forms\Components\Select::make('day_of_week')->label('Nap')
+                        ->options(ShiftPatternDay::dayMap())->required(),
+                    Forms\Components\TimePicker::make('start_time')->label('Kezdés')->seconds(false)->required(),
+                    Forms\Components\TimePicker::make('end_time')->label('Vég')->seconds(false)->required(),
+                ])
+                ->helperText('Csak azokhoz a napokhoz adj sort, amik a fenti alap kezdés/vég időtől eltérnek (pl. a péntek a napnyugtához igazodó délutános műszaknál). A többi napon az alap idő érvényes.')
+                ->createItemButtonLabel('Nap hozzáadása')
+                ->columns(3)
+                ->columnSpanFull(),
+
+            Forms\Components\Placeholder::make('assignments_info')
+                ->label('Érvényességi időszakok (dolgozói hozzárendelések)')
+                ->content(function (?ShiftPattern $record) {
+                    if (! $record) {
+                        return 'Mentés után látszik, mely dolgozókhoz melyik időszakra van ez a minta hozzárendelve.';
+                    }
+
+                    $rows = EmployeeShiftAssignment::query()
+                        ->where('shift_pattern_id', $record->id)
+                        ->with('employee')
+                        ->orderByDesc('valid_from')
+                        ->get();
+
+                    if ($rows->isEmpty()) {
+                        return 'Nincs dolgozói hozzárendelés ehhez a mintához (a dolgozó szerkesztőjén, a "Műszakrend-hozzárendelések" fülön vehető fel).';
+                    }
+
+                    $lines = $rows->map(fn (EmployeeShiftAssignment $a) => sprintf(
+                        '%s: %s – %s',
+                        $a->employee?->name ?? '(törölt dolgozó)',
+                        $a->valid_from?->toDateString(),
+                        $a->valid_to?->toDateString() ?? 'nyitott',
+                    ));
+
+                    return new HtmlString(implode('<br>', $lines->all()));
+                })
+                ->columnSpanFull(),
+
             Forms\Components\Repeater::make('breaks')
                 ->label('Műszak közbeni szünetek')
                 ->relationship() // ShiftPattern::breaks

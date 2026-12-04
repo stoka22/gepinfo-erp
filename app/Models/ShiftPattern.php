@@ -46,15 +46,45 @@ class ShiftPattern extends Model
         $this->attributes['days_mask'] = $mask;
     }
 
-    /** gyors ellenőrzés: adott napra vonatkozik-e */
-    public function appliesToDow(int $dow): bool
-    {
-        return ($this->days_mask & (1 << $dow)) !== 0;
-    }
-
     public function employees(): HasMany
     {
         return $this->hasMany(Employee::class);
+    }
+
+    // Elnevezés: NEM "days" -- az már a fenti getDaysAttribute()/setDaysAttribute() virtuális
+    // (days_mask-ból számolt tömb) attribútum neve, és Eloquent a magic __get()-ben az accessort
+    // előbb találja meg, mint egy ugyanilyen nevű kapcsolat-metódust (ez okozott egy éles hibát:
+    // "Call to a member function isNotEmpty() on array" a $this->days hívásnál).
+    public function dayOverrides(): HasMany
+    {
+        return $this->hasMany(ShiftPatternDay::class)->orderBy('day_of_week');
+    }
+
+    /** A dow-ra (0=hétfő..6=vasárnap) vonatkozó nap-specifikus felülbírálás, ha van. */
+    public function dayOverride(int $dow): ?ShiftPatternDay
+    {
+        return $this->dayOverrides->firstWhere('day_of_week', $dow);
+    }
+
+    public function appliesToDow(int $dow): bool
+    {
+        if ($this->dayOverrides->isNotEmpty()) {
+            return $this->dayOverride($dow) !== null;
+        }
+
+        return ($this->days_mask & (1 << $dow)) !== 0;
+    }
+
+    /** A dow napon érvényes kezdés -- nap-specifikus felülbírálás, vagy ennek hiányában az alap start_time. */
+    public function startTimeForDow(int $dow): ?string
+    {
+        return $this->dayOverride($dow)?->start_time ?? $this->start_time;
+    }
+
+    /** A dow napon érvényes vég -- nap-specifikus felülbírálás, vagy ennek hiányában az alap end_time. */
+    public function endTimeForDow(int $dow): ?string
+    {
+        return $this->dayOverride($dow)?->end_time ?? $this->end_time;
     }
 
     public function getDaysLabelAttribute(): string {

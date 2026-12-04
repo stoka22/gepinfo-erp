@@ -133,8 +133,15 @@ class OvertimeBalanceService
     private function closedIntervalsForDay(Collection $entriesForDay, ?Employee $employee = null): array
     {
         $sorted = $this->sortEntriesForDay($entriesForDay);
-        $shiftStart = $employee && $sorted->isNotEmpty() ? $employee->shiftPatternOn($sorted->first()->start_date) : null;
-        $shiftStartHm = $shiftStart?->start_time ? substr($shiftStart->start_time, 0, 5) : null;
+        $shiftStartHm = null;
+        if ($employee && $sorted->isNotEmpty()) {
+            $firstDate = $sorted->first()->start_date;
+            $pattern = $employee->shiftPatternOn($firstDate);
+            // dayOfWeekIso: 1=hétfő..7=vasárnap -> ugyanaz a 0=hétfő..6=vasárnap konvenció, mint a
+            // ShiftPattern napi felülbírálásainál (pl. péntek önálló kezdése), ld. startTimeForDow().
+            $rawPatternStart = $pattern?->startTimeForDow($firstDate->dayOfWeekIso - 1);
+            $shiftStartHm = $rawPatternStart ? substr($rawPatternStart, 0, 5) : null;
+        }
 
         $result = [];
         foreach ($sorted as $i => $entry) {

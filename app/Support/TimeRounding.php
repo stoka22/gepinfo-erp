@@ -33,4 +33,13 @@ class TimeRounding
         }
         return sprintf('%02d:00', ($h + 1) % 24);
     }
+
+    /** A LEGKÖZELEBBI fél órára kerekít (nem csak felfelé), pl. 19:14 -> 19:00, 19:16 -> 19:30. */
+    public static function roundToNearestHalfHour(string $hm): string
+    {
+        [$h, $m] = array_map('intval', explode(':', $hm));
+        $totalMinutes = (((int) round(($h * 60 + $m) / 30)) * 30) % 1440;
+
+        return sprintf('%02d:%02d', intdiv($totalMinutes, 60), $totalMinutes % 60);
+    }
 }

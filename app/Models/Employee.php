@@ -121,7 +121,10 @@ class Employee extends Model
             ->where(fn ($q) => $q->whereNull('valid_to')->orWhere('valid_to', '>=', $dateStr))
             ->first();
 
-        return $assignment?->shiftPattern ?? $this->shiftPattern;
+        $pattern = $assignment?->shiftPattern ?? $this->shiftPattern;
+        $pattern?->loadMissing('dayOverrides');
+
+        return $pattern;
     }
 
     public function company()
