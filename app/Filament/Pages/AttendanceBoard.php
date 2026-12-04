@@ -7,6 +7,7 @@ use Filament\Pages\Page;
 use Filament\Pages\Concerns\HasSubNavigation;
 use App\Filament\Widgets\ShiftPresenceTable;
 use App\Filament\Widgets\AbsenceTodayTable;
+use App\Filament\Widgets\TodayPresenceSegmentsTable;
 
 class AttendanceBoard extends Page
 {
@@ -21,6 +22,7 @@ class AttendanceBoard extends Page
     {
         return [
             ShiftPresenceTable::class,
+            TodayPresenceSegmentsTable::class,
             AbsenceTodayTable::class,
         ];
     }
