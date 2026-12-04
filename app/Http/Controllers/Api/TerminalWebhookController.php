@@ -121,6 +121,12 @@ class TerminalWebhookController extends Controller
                 // zárható le terminál-eseménnyel, mert a hónapokkal korábbi kezdéstől mért
                 // "óraszám" túlcsordítja a hours oszlopot (decimal(5,2)) és 500-at dob.
                 ->where(fn ($q) => $q->whereNull('entry_method')->orWhere('entry_method', '!=', 'worklog-import'))
+                // Egy elkésve újraküldött/retry-zott kilépés-esemény (pl. napokkal korábbi
+                // event, amit a terminál csak most küld újra) nem zárhatja le a dolgozó
+                // KÖZBEN keletkezett, teljesen más napi nyitott belépését — 2 napos ablakon
+                // kívüli nyitott bejegyzést úgy kezelünk, mintha nem is létezne (2026-12-04,
+                // Krizsanovics Brigitta: egy 12-03-i retry téves rossz naphoz párosult).
+                ->where('start_date', '>=', $ts->copy()->subDays(2)->toDateString())
                 ->orderByDesc('id')
                 ->first();
 
