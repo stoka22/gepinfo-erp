@@ -16,9 +16,9 @@ class TerminalWebhookFailureResource extends Resource
 
     protected static ?string $navigationIcon  = 'heroicon-o-exclamation-triangle';
     protected static ?string $navigationGroup = 'Hibalisták';
-    protected static ?string $navigationLabel = 'Webhook hibák';
-    protected static ?string $modelLabel      = 'Webhook hiba';
-    protected static ?string $pluralLabel     = 'Webhook hibák';
+    protected static ?string $navigationLabel = 'Webhook napló';
+    protected static ?string $modelLabel      = 'Webhook esemény';
+    protected static ?string $pluralLabel     = 'Webhook napló';
 
     public static function canAccessPanel(Panel $panel): bool
     {
@@ -53,20 +53,26 @@ class TerminalWebhookFailureResource extends Resource
                     ->label('Hiba')
                     ->badge()
                     ->color(fn (string $state) => match ($state) {
-                        'unauthorized'    => 'danger',
-                        'unknown_card'    => 'warning',
-                        'no_open_entry'   => 'warning',
-                        'validation'      => 'gray',
-                        'no_system_user'  => 'danger',
-                        default           => 'gray',
+                        'ok'                         => 'success',
+                        'duplicate'                  => 'gray',
+                        'ignored_already_checked_in' => 'gray',
+                        'unauthorized'               => 'danger',
+                        'unknown_card'               => 'warning',
+                        'no_open_entry'              => 'warning',
+                        'validation'                 => 'gray',
+                        'no_system_user'              => 'danger',
+                        default                      => 'gray',
                     })
                     ->formatStateUsing(fn (string $state) => match ($state) {
-                        'unauthorized'    => 'Érvénytelen token',
-                        'unknown_card'    => 'Ismeretlen kártya',
-                        'no_open_entry'   => 'Nincs nyitott belépés',
-                        'validation'      => 'Validációs hiba',
-                        'no_system_user'  => 'Nincs rendszerfelhasználó',
-                        default           => $state,
+                        'ok'                         => 'Sikeres',
+                        'duplicate'                  => 'Duplikátum',
+                        'ignored_already_checked_in' => 'Már bejelentkezve',
+                        'unauthorized'               => 'Érvénytelen token',
+                        'unknown_card'               => 'Ismeretlen kártya',
+                        'no_open_entry'              => 'Nincs nyitott belépés',
+                        'validation'                 => 'Validációs hiba',
+                        'no_system_user'              => 'Nincs rendszerfelhasználó',
+                        default                      => $state,
                     })
                     ->sortable(),
 
@@ -99,13 +105,16 @@ class TerminalWebhookFailureResource extends Resource
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('error_code')
-                    ->label('Hiba típusa')
+                    ->label('Esemény típusa')
                     ->options([
-                        'unauthorized'   => 'Érvénytelen token',
-                        'unknown_card'   => 'Ismeretlen kártya',
-                        'no_open_entry'  => 'Nincs nyitott belépés',
-                        'validation'     => 'Validációs hiba',
-                        'no_system_user' => 'Nincs rendszerfelhasználó',
+                        'ok'                         => 'Sikeres',
+                        'duplicate'                  => 'Duplikátum',
+                        'ignored_already_checked_in' => 'Már bejelentkezve',
+                        'unauthorized'               => 'Érvénytelen token',
+                        'unknown_card'               => 'Ismeretlen kártya',
+                        'no_open_entry'              => 'Nincs nyitott belépés',
+                        'validation'                 => 'Validációs hiba',
+                        'no_system_user'             => 'Nincs rendszerfelhasználó',
                     ]),
             ])
             ->actions([

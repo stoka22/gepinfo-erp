@@ -16,6 +16,12 @@ class TerminalWebhookFailureObserver
      */
     public function created(TerminalWebhookFailure $failure): void
     {
+        // A napló mostantól a sikeres (http 2xx) eseményeket is rögzíti az adatfolyam
+        // láthatósága miatt — ezekre nem kell admin-értesítés, csak a valódi hibákra.
+        if ($failure->http_status < 400) {
+            return;
+        }
+
         $admins = User::role('admin')->get();
 
         if ($admins->isEmpty()) {

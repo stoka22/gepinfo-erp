@@ -21,7 +21,7 @@ class TerminalWebhookController extends Controller
     {
         $token = $request->header('X-Auth-Token');
         if (!$token || !hash_equals((string) config('services.terminal.secret'), $token)) {
-            $this->logFailure($request, 'unauthorized', 401, 'Hiányzó vagy hibás X-Auth-Token.');
+            $this->logEvent($request, 'unauthorized', 401, 'Hiányzó vagy hibás X-Auth-Token.');
             return response()->json(['ok' => false, 'error' => 'unauthorized'], 401);
         }
 
@@ -34,7 +34,7 @@ class TerminalWebhookController extends Controller
                 'location'   => ['nullable', 'string', 'max:255'], // bejelentkezési helyszín (több telephely esetén)
             ]);
         } catch (ValidationException $e) {
-            $this->logFailure($request, 'validation', 422, json_encode($e->errors(), JSON_UNESCAPED_UNICODE));
+            $this->logEvent($request, 'validation', 422, json_encode($e->errors(), JSON_UNESCAPED_UNICODE));
             throw $e;
         }
 
@@ -45,7 +45,7 @@ class TerminalWebhookController extends Controller
 
         if (!$card || !$card->employee) {
             Log::warning('Terminal webhook: unknown or unassigned card', ['card_uid' => $data['card_uid']]);
-            $this->logFailure($request, 'unknown_card', 404, 'A kártya nem ismert, vagy nincs dolgozóhoz rendelve.');
+            $this->logEvent($request, 'unknown_card', 404, 'A kártya nem ismert, vagy nincs dolgozóhoz rendelve.');
             return response()->json(['ok' => false, 'error' => 'unknown_card'], 404);
         }
 
@@ -60,6 +60,7 @@ class TerminalWebhookController extends Controller
                 ->where('note', 'like', '%terminal_event_id=' . $data['event_id'] . '%')
                 ->exists();
             if ($exists) {
+                $this->logEvent($request, 'duplicate', 200, 'Már feldolgozott event_id, nem duplikáltuk.');
                 return response()->json(['ok' => true, 'duplicate' => true]);
             }
         }
@@ -70,7 +71,7 @@ class TerminalWebhookController extends Controller
 
         if (!$requestedBy) {
             Log::error('Terminal webhook: no fallback user found for requested_by', ['employee_id' => $employee->id]);
-            $this->logFailure($request, 'no_system_user', 500, 'Nincs elérhető rendszerfelhasználó (requested_by) ehhez a dolgozóhoz.');
+            $this->logEvent($request, 'no_system_user', 500, 'Nincs elérhető rendszerfelhasználó (requested_by) ehhez a dolgozóhoz.');
             return response()->json(['ok' => false, 'error' => 'no_system_user'], 500);
         }
 
@@ -90,6 +91,7 @@ class TerminalWebhookController extends Controller
 
             if ($open) {
                 // már van nyitott jelenlét ehhez a dolgozóhoz -> ne nyissunk másikat
+                $this->logEvent($request, 'ignored_already_checked_in', 200, 'Már volt nyitott belépés, új bejegyzés nem készült.');
                 return response()->json(['ok' => true, 'ignored' => 'already_checked_in']);
             }
 
@@ -108,6 +110,8 @@ class TerminalWebhookController extends Controller
                 'requested_by' => $requestedBy,
                 'approved_by'  => $requestedBy,
             ]);
+
+            $this->logEvent($request, 'ok', 200, 'Belépés rögzítve: ' . $employee->name);
         } else {
             $open = TimeEntry::where('employee_id', $employee->id)
                 ->where('type', TimeEntryType::Presence->value)
@@ -122,7 +126,7 @@ class TerminalWebhookController extends Controller
 
             if (!$open) {
                 Log::warning('Terminal webhook: check-out with no open presence entry', ['employee_id' => $employee->id]);
-                $this->logFailure($request, 'no_open_entry', 409, 'Kilépés érkezett, de nincs nyitott belépés ehhez a dolgozóhoz.');
+                $this->logEvent($request, 'no_open_entry', 409, 'Kilépés érkezett, de nincs nyitott belépés ehhez a dolgozóhoz.');
                 return response()->json(['ok' => false, 'error' => 'no_open_entry'], 409);
             }
 
@@ -139,17 +143,18 @@ class TerminalWebhookController extends Controller
                 'status'   => TimeEntryStatus::CheckedOut->value,
                 'note'     => $combinedNote,
             ]);
+
+            $this->logEvent($request, 'ok', 200, 'Kilépés rögzítve: ' . $employee->name);
         }
 
         return response()->json(['ok' => true]);
     }
 
     /**
-     * A sikertelen/nem tárolt beérkező kéréseket rögzíti diagnosztikai célból (pl. rosszul
-     * konfigurált terminál esetén itt látszik, mit küldött valójában és miért utasítottuk el) —
-     * a duplikátum/már-bejelentkezve válaszok NEM hibák, azokat itt szándékosan nem naplózzuk.
+     * Minden beérkező terminál-kérést rögzít (siker és hiba egyaránt), hogy a vezérlőpulton
+     * és a "Webhook napló" listában a teljes adatfolyam látható legyen, nem csak a hibák.
      */
-    protected function logFailure(Request $request, string $errorCode, int $httpStatus, ?string $message = null): void
+    protected function logEvent(Request $request, string $errorCode, int $httpStatus, ?string $message = null): void
     {
         try {
             $payload = $request->all();
