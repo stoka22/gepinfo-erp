@@ -206,6 +206,47 @@ it('uses the Friday-specific shift-pattern-day override instead of the pattern\'
     expect($service->totalWorkedMinutesForDay(collect([$friday]), $employee))->toBe(510); // 12:00-20:30
 });
 
+it('picks the correct one of two sequential date-ranged Friday overrides on the same shift pattern', function () {
+    // A péntek idősáv kéthetente változik -- ugyanannak a napnak (péntek) két egymást követő,
+    // dátumhatáros sora van, és a dátum dönti el, melyik érvényes aznap.
+    $company = Company::create(['name' => 'Kéthetes Péntek Kft.']);
+    $pattern = ShiftPattern::create([
+        'name' => 'Délután', 'days_mask' => 0b0011111, 'start_time' => '14:30:00', 'end_time' => '23:00:00',
+    ]);
+    $pattern->dayOverrides()->create([
+        'day_of_week' => 4, 'valid_from' => '2026-11-01', 'valid_to' => '2026-11-13',
+        'start_time' => '12:00:00', 'end_time' => '20:30:00',
+    ]);
+    $pattern->dayOverrides()->create([
+        'day_of_week' => 4, 'valid_from' => '2026-11-14', 'valid_to' => null,
+        'start_time' => '13:00:00', 'end_time' => '21:30:00',
+    ]);
+    $employee = Employee::forceCreate([
+        'name' => 'Kéthetes Péntek', 'company_id' => $company->id, 'shift_pattern_id' => $pattern->id,
+    ]);
+    $service = new OvertimeBalanceService();
+
+    // 2026-11-06 (péntek) az első idősávba esik: 12:00.
+    $earlyFriday = TimeEntry::forceCreate([
+        'employee_id' => $employee->id, 'company_id' => $company->id,
+        'type' => 'presence', 'status' => 'checked_out',
+        'start_date' => '2026-11-06', 'start_time' => '11:45:00',
+        'end_date' => '2026-11-06', 'end_time' => '20:30:00',
+        'needs_review' => true,
+    ]);
+    expect($service->totalWorkedMinutesForDay(collect([$earlyFriday]), $employee))->toBe(510); // 12:00-20:30
+
+    // 2026-11-20 (péntek) a második, nyitott végű idősávba esik: 13:00.
+    $laterFriday = TimeEntry::forceCreate([
+        'employee_id' => $employee->id, 'company_id' => $company->id,
+        'type' => 'presence', 'status' => 'checked_out',
+        'start_date' => '2026-11-20', 'start_time' => '12:45:00',
+        'end_date' => '2026-11-20', 'end_time' => '21:30:00',
+        'needs_review' => true,
+    ]);
+    expect($service->totalWorkedMinutesForDay(collect([$laterFriday]), $employee))->toBe(510); // 13:00-21:30
+});
+
 it('does not treat a short first segment as an overnight shift just because rounding pushed the start past the end', function () {
     // Regresszió: a nyers kezdés (16:13) fél órára kerekítve 16:30 lesz, ami MÁR a tényleges
     // kilépés (16:26) UTÁN van. A javítás előtt ez tévesen "éjszakába nyúló műszaknak" tűnt,

@@ -7,7 +7,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ShiftPatternDay extends Model
 {
-    protected $fillable = ['shift_pattern_id', 'day_of_week', 'start_time', 'end_time'];
+    protected $fillable = ['shift_pattern_id', 'day_of_week', 'valid_from', 'valid_to', 'start_time', 'end_time'];
+
+    protected $casts = [
+        'valid_from' => 'date',
+        'valid_to'   => 'date',
+    ];
 
     public function shiftPattern(): BelongsTo
     {

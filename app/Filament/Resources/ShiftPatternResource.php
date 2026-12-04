@@ -65,10 +65,14 @@ class ShiftPatternResource extends Resource
                         ->options(ShiftPatternDay::dayMap())->required(),
                     Forms\Components\TimePicker::make('start_time')->label('Kezdés')->seconds(false)->required(),
                     Forms\Components\TimePicker::make('end_time')->label('Vég')->seconds(false)->required(),
+                    Forms\Components\DatePicker::make('valid_from')->label('Érvényes ettől')
+                        ->helperText('Üresen hagyva: visszamenőleg is érvényes.'),
+                    Forms\Components\DatePicker::make('valid_to')->label('Érvényes eddig')
+                        ->helperText('Üresen hagyva: a következő (újabb kezdésű) sorig / visszavonásig érvényes.'),
                 ])
-                ->helperText('Csak azokhoz a napokhoz adj sort, amik a fenti alap kezdés/vég időtől eltérnek (pl. a péntek a napnyugtához igazodó délutános műszaknál). A többi napon az alap idő érvényes.')
+                ->helperText('Csak azokhoz a napokhoz adj sort, amik a fenti alap kezdés/vég időtől eltérnek (pl. a péntek a napnyugtához igazodó délutános műszaknál). Egy napnak TÖBB, egymást követő időszakra szóló sora is lehet -- ez minden erre a mintára beállított dolgozóra egyszerre érvényes, nem kell dolgozónként külön beállítani.')
                 ->createItemButtonLabel('Nap hozzáadása')
-                ->columns(3)
+                ->columns(4)
                 ->columnSpanFull(),
 
             Forms\Components\Placeholder::make('assignments_info')

@@ -139,7 +139,7 @@ class OvertimeBalanceService
             $pattern = $employee->shiftPatternOn($firstDate);
             // dayOfWeekIso: 1=hétfő..7=vasárnap -> ugyanaz a 0=hétfő..6=vasárnap konvenció, mint a
             // ShiftPattern napi felülbírálásainál (pl. péntek önálló kezdése), ld. startTimeForDow().
-            $rawPatternStart = $pattern?->startTimeForDow($firstDate->dayOfWeekIso - 1);
+            $rawPatternStart = $pattern?->startTimeForDow($firstDate->dayOfWeekIso - 1, $firstDate);
             $shiftStartHm = $rawPatternStart ? substr($rawPatternStart, 0, 5) : null;
         }
 
