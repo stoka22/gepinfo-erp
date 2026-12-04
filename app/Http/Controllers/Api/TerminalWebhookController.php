@@ -81,6 +81,10 @@ class TerminalWebhookController extends Controller
                 ->where('type', TimeEntryType::Presence->value)
                 ->whereNull('end_time')
                 ->whereNull('end_date')
+                // A worklog-importból származó, szándékosan nyitva hagyott régi sorokat (lásd
+                // AutoCheckoutStalePresence) a terminál nem veheti figyelembe aktuális nyitott
+                // műszakként, különben a valódi belépés-eseményt hibásan duplikátumnak hinné.
+                ->where(fn ($q) => $q->whereNull('entry_method')->orWhere('entry_method', '!=', 'worklog-import'))
                 ->orderByDesc('id')
                 ->first();
 
@@ -109,6 +113,10 @@ class TerminalWebhookController extends Controller
                 ->where('type', TimeEntryType::Presence->value)
                 ->whereNull('end_time')
                 ->whereNull('end_date')
+                // Ugyanaz a kizárás, mint a belépésnél: régi worklog-import maradvány nem
+                // zárható le terminál-eseménnyel, mert a hónapokkal korábbi kezdéstől mért
+                // "óraszám" túlcsordítja a hours oszlopot (decimal(5,2)) és 500-at dob.
+                ->where(fn ($q) => $q->whereNull('entry_method')->orWhere('entry_method', '!=', 'worklog-import'))
                 ->orderByDesc('id')
                 ->first();
 
