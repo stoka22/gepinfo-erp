@@ -14,17 +14,25 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration {
     public function up(): void {
         Schema::table('shift_pattern_days', function (Blueprint $t) {
+            // A törlendő UNIQUE indexre a shift_pattern_id FK támaszkodik -- előbb kell egy
+            // másik index, ami ezt átveszi, különben a drop "1553 Cannot drop index" hibával elhal.
+            $t->index('shift_pattern_id', 'shift_pattern_days_shift_pattern_id_idx');
             $t->dropUnique(['shift_pattern_id', 'day_of_week']);
             $t->date('valid_from')->nullable()->after('day_of_week'); // null = nincs alsó korlát
             $t->date('valid_to')->nullable()->after('valid_from');    // null = nincs felső korlát (nyitott)
+        });
+        Schema::table('shift_pattern_days', function (Blueprint $t) {
             $t->index(['shift_pattern_id', 'day_of_week', 'valid_from']);
         });
     }
     public function down(): void {
         Schema::table('shift_pattern_days', function (Blueprint $t) {
             $t->dropIndex(['shift_pattern_id', 'day_of_week', 'valid_from']);
-            $t->dropColumn(['valid_from', 'valid_to']);
+        });
+        Schema::table('shift_pattern_days', function (Blueprint $t) {
             $t->unique(['shift_pattern_id', 'day_of_week']);
+            $t->dropIndex('shift_pattern_days_shift_pattern_id_idx');
+            $t->dropColumn(['valid_from', 'valid_to']);
         });
     }
 };
