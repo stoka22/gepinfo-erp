@@ -73,13 +73,10 @@ class EmployeeResource extends Resource
             $rels[] = \App\Filament\Resources\EmployeeResource\RelationManagers\ShiftAssignmentsRelationManager::class;
         }
 
-        // Kártyák csak akkor, ha a manager létezik és a tábla is megvan
-        if (
-            class_exists(\App\Filament\Resources\EmployeeResource\RelationManagers\CardsRelationManager::class)
-            && Schema::hasTable('employee_cards')
-        ) {
-            $rels[] = \App\Filament\Resources\EmployeeResource\RelationManagers\CardsRelationManager::class;
-        }
+        // A "Belépőkártyák" (employee_cards) egy soha ténylegesen nem élesített, a terminál
+        // webhook által nem használt párhuzamos rendszer volt (az éles kártya-hozzárendelés a
+        // Card modellen / a "Kártyák" admin oldalon megy) -- szándékosan nincs itt regisztrálva,
+        // hogy egy adott dolgozóhoz csak EGY helyen (a "Kártyák" oldalon) lehessen kártyát rendelni.
 
         return $rels; // <— NINCS beágyazás
     }

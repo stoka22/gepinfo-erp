@@ -8,7 +8,6 @@ use App\Models\Company;
 use Filament\Forms\Get;
 use App\Models\Employee;
 use App\Models\Position;
-use App\Models\ShiftPattern;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Eloquent\Builder;
@@ -197,30 +196,6 @@ class EmployeeForm
                     ->default('8.00')
                     ->required(),
 
-                Forms\Components\Select::make('shift_pattern_id')
-                    ->label('Műszak')
-                    ->native(false)
-                    ->searchable()
-                    ->preload()
-                    ->visible(fn() => Schema::hasTable('shift_patterns') && Schema::hasColumn('employees', 'shift_pattern_id'))
-                    ->relationship(
-                        name: 'shiftPattern',
-                        titleAttribute: 'name',
-                        modifyQueryUsing: fn($q) => $q->orderBy('name')
-                    )
-                    ->getOptionLabelUsing(function ($value) {
-                        $p = ShiftPattern::find($value);
-                        return $p ? "{$p->name} ({$p->start_time}–{$p->end_time}, {$p->days_label})" : null;
-                    })
-                    ->options(function () {
-                        return ShiftPattern::query()
-                            ->orderBy('name')
-                            ->get()
-                            ->mapWithKeys(fn($p) => [$p->id => "{$p->name} ({$p->start_time}–{$p->end_time}, {$p->days_label})"])
-                            ->toArray();
-                    })
-                    ->placeholder('Válaszd ki a dolgozó műszakmintáját')
-                    ->columnSpan(2),
                 Forms\Components\DatePicker::make('hired_at')
                     ->label('Felvétel dátuma')
                     ->native(false)
@@ -242,8 +217,6 @@ class EmployeeForm
                     ->dehydrateStateUsing(fn($state) => static::normalizeDate($state, 'Y-m-d'))
                     ->rule('date'),
                 Forms\Components\TextInput::make('phone'),
-                Forms\Components\TextInput::make('rfid')
-                    ->label('Kártyszám'),
 
                 Forms\Components\Select::make('company_id')
                     ->label('Munkáltató (primer)')
