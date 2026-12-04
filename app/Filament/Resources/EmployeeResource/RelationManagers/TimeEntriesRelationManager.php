@@ -38,6 +38,19 @@ class TimeEntriesRelationManager extends RelationManager
     }
 
     /** presence típushoz: hours számítása és status beállítása (ld. TimeEntryResource\Forms\TimeEntryForm). */
+    /**
+     * A bevitelt szándékosan nem korlátozzuk 5 perces lépésekre (kényelmetlen gépelni) --
+     * a kerekítés itt, mentéskor történik, a legközelebbi 5 percre.
+     */
+    private static function roundToFiveMinutes(string $value): string
+    {
+        $hm = substr($value, 0, 5);
+        [$h, $m] = array_map('intval', explode(':', $hm));
+        $rounded = ((int) round(($h * 60 + $m) / 5) * 5) % 1440;
+
+        return sprintf('%02d:%02d', intdiv($rounded, 60), $rounded % 60);
+    }
+
     private static function recalcPresence(Forms\Set $set, Forms\Get $get): void
     {
         $type = $get('type') instanceof \BackedEnum ? $get('type')->value : $get('type');
@@ -128,7 +141,9 @@ class TimeEntriesRelationManager extends RelationManager
             Forms\Components\TimePicker::make('start_time')
                 ->label('Belépés ideje')
                 ->seconds(false)
-                ->minutesStep(5)
+                // NINCS minutesStep: a bevitelt nem korlátozzuk, a kerekítés mentéskor
+                // történik (dehydrateStateUsing), a legközelebbi 5 percre.
+                ->dehydrateStateUsing(fn ($state) => $state ? static::roundToFiveMinutes($state) : $state)
                 ->visible(fn (Forms\Get $get) => ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === TimeEntryType::Presence->value)
                 ->required(fn (Forms\Get $get) => ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === TimeEntryType::Presence->value)
                 ->afterStateUpdated(fn ($state, Forms\Set $set, Forms\Get $get) => static::recalcPresence($set, $get)),
@@ -136,7 +151,8 @@ class TimeEntriesRelationManager extends RelationManager
             Forms\Components\TimePicker::make('end_time')
                 ->label('Kilépés ideje')
                 ->seconds(false)
-                ->minutesStep(5)
+                // NINCS minutesStep: lásd a start_time mező megjegyzését.
+                ->dehydrateStateUsing(fn ($state) => $state ? static::roundToFiveMinutes($state) : $state)
                 ->visible(fn (Forms\Get $get) => ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === TimeEntryType::Presence->value)
                 ->afterStateUpdated(fn ($state, Forms\Set $set, Forms\Get $get) => static::recalcPresence($set, $get)),
 

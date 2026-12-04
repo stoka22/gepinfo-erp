@@ -452,7 +452,9 @@ class EmployeeTable
                     ->form([
                         Forms\Components\Grid::make(1)->schema([
                             Forms\Components\DatePicker::make('date')->label('Dátum')->default(now())->native(false)->required(),
-                            Forms\Components\TimePicker::make('time')->label('Idő')->default(now())->seconds(false)->minutesStep(5)->required(),
+                            // NINCS minutesStep: a bevitelt nem korlátozzuk, a kerekítés
+                            // mentéskor történik (roundToFiveMinutes).
+                            Forms\Components\TimePicker::make('time')->label('Idő')->default(now())->seconds(false)->required(),
                         ]),
                     ])
                     ->action(function (Employee $record, array $data) {
@@ -460,7 +462,7 @@ class EmployeeTable
                             throw new \RuntimeException('Hiányzik a time_entries tábla.');
                         }
                         $date = Carbon::parse($data['date'])->toDateString();
-                        $time = Carbon::parse($data['time'])->format('H:i');
+                        $time = self::roundToFiveMinutes(Carbon::parse($data['time'])->format('H:i'));
 
                         $uid = Filament::auth()->id() ?? Auth::id();
 
@@ -497,7 +499,8 @@ class EmployeeTable
                     ->form([
                         Forms\Components\Grid::make(1)->schema([
                             Forms\Components\DatePicker::make('date')->label('Dátum')->default(now())->native(false)->required(),
-                            Forms\Components\TimePicker::make('time')->label('Idő')->default(now())->seconds(false)->minutesStep(5)->required(),
+                            // NINCS minutesStep: lásd a checkIn form megjegyzését.
+                            Forms\Components\TimePicker::make('time')->label('Idő')->default(now())->seconds(false)->required(),
                         ]),
                     ])
                     ->action(function (Employee $record, array $data) {
@@ -506,7 +509,7 @@ class EmployeeTable
                         }
 
                         $date = Carbon::parse($data['date'])->toDateString();
-                        $time = Carbon::parse($data['time'])->format('H:i');
+                        $time = self::roundToFiveMinutes(Carbon::parse($data['time'])->format('H:i'));
 
                         $open = TimeEntry::where('employee_id', $record->id)
                             ->where('type', TimeEntryType::Presence->value)
@@ -640,5 +643,17 @@ class EmployeeTable
                     ->send();
             })
             ->deselectRecordsAfterCompletion();
+    }
+
+    /**
+     * A bevitelt szándékosan nem korlátozzuk 5 perces lépésekre (kényelmetlen gépelni) --
+     * a kerekítés itt, mentéskor történik, a legközelebbi 5 percre.
+     */
+    private static function roundToFiveMinutes(string $hm): string
+    {
+        [$h, $m] = array_map('intval', explode(':', $hm));
+        $rounded = ((int) round(($h * 60 + $m) / 5) * 5) % 1440;
+
+        return sprintf('%02d:%02d', intdiv($rounded, 60), $rounded % 60);
     }
 }

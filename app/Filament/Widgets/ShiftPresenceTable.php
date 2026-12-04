@@ -108,12 +108,15 @@ class ShiftPresenceTable extends BaseWidget
                     ->extraAttributes(['class' => 'text-4xl'])
                     ->tooltip('Bejelentkezés (induló idő rögzítése)')
                     ->requiresConfirmation()
+                    ->modalWidth('sm')
                     ->visible(fn (Employee $record) => !$this->hasOpenPresenceToday($record->id, $today))
                     ->form([
                             TimePicker::make('time')
                                 ->label('Bejelentkezés ideje')
                                 ->seconds(false)
-                                ->minutesStep(5)
+                                // NINCS minutesStep: a natív 5 perces léptetés kényelmetlen
+                                // bevitelkor (bármilyen percet be lehet írni) -- a kerekítés
+                                // mentéskor, az onlyTime()-ban történik.
                                 ->default(now())          // a mai időt dobja fel
                                 ->native(false)
                                 ->required(),
@@ -149,11 +152,13 @@ class ShiftPresenceTable extends BaseWidget
                     ->color('danger')
                     ->extraAttributes(['class' => 'text-4xl'])
                     ->tooltip('Kijelentkezés')
+                    ->modalWidth('sm')
                     ->visible(fn (Employee $record) => $this->hasOpenPresenceToday($record->id, $today))
                     ->form([
+                        // NINCS minutesStep: lásd a check_in form megjegyzését.
                         Forms\Components\TimePicker::make('time')
                             ->label('Kijelentkezés ideje')
-                            ->seconds(false)->minutesStep(5)->default(now())->native(false)->required(),
+                            ->seconds(false)->default(now())->native(false)->required(),
                         Forms\Components\Select::make('entry_method')
                             ->label('Jelleg')
                             ->options(['card' => 'Kártya', 'office' => 'Irodai'])
@@ -503,10 +508,21 @@ class ShiftPresenceTable extends BaseWidget
 
     protected function onlyTime($value): string
 {
-    if ($value instanceof \Carbon\CarbonInterface) return $value->format('H:i:s');
+    if ($value instanceof \Carbon\CarbonInterface) return $this->roundToFiveMinutes($value->format('H:i'));
     $s = (string) $value;
-    if (preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $s)) return strlen($s) === 5 ? $s.':00' : $s;
-    return now()->format('H:i:s');
+    if (preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $s)) return $this->roundToFiveMinutes(substr($s, 0, 5));
+    return $this->roundToFiveMinutes(now()->format('H:i'));
+}
+
+/**
+ * A bevitelt szándékosan nem korlátozzuk 5 perces lépésekre (kényelmetlen gépelni) --
+ * a kerekítés itt, mentéskor történik, a legközelebbi 5 percre.
+ */
+protected function roundToFiveMinutes(string $hm): string
+{
+    [$h, $m] = array_map('intval', explode(':', $hm));
+    $rounded = ((int) round(($h * 60 + $m) / 5) * 5) % 1440;
+    return sprintf('%02d:%02d:00', intdiv($rounded, 60), $rounded % 60);
 }
 
 // Napi összes perc (lezárt presence sorok összege)
