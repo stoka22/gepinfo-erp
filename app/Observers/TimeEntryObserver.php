@@ -121,7 +121,7 @@ class TimeEntryObserver
         // tartalmazná a lentebbi needs_review-ellenőrzésnél és a siblingsAppliedDelta
         // összegzésénél, duplán levonva/hozzáadva a saját korábbi deltáját.
         $allForDay = $siblings->concat([$entry]);
-        $segmentMinutes = $this->service->segmentMinutesForDay($allForDay);
+        $segmentMinutes = $this->service->segmentMinutesForDay($allForDay, $entry->employee);
         $worked = $segmentMinutes[spl_object_id($entry)] ?? 0;
         // Egy hónapokkal korábbi start_date-hez tartozó bejegyzés (pl. régi worklog-import
         // maradvány) lezárásakor a kiszámolt óraszám túlcsordítaná a hours oszlopot
@@ -148,7 +148,7 @@ class TimeEntryObserver
 
         // NEM array_sum($segmentMinutes) -- az egymásba ágyazott/átfedő aznapi szakaszoknál
         // (ld. totalWorkedMinutesForDay() dokblokkja) ez többszörösen számolná ugyanazt az időt.
-        $totalWorked = $this->service->totalWorkedMinutesForDay($allForDay);
+        $totalWorked = $this->service->totalWorkedMinutesForDay($allForDay, $entry->employee);
         $standardMinutes = $this->service->standardMinutesFor($entry->employee);
         $newDayDelta = $this->service->deltaMinutes($totalWorked, $standardMinutes);
 

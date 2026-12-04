@@ -3,6 +3,7 @@
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\OvertimeBalance;
+use App\Models\ShiftPattern;
 use App\Models\TimeEntry;
 use App\Services\Overtime\OvertimeBalanceService;
 
@@ -128,6 +129,47 @@ it('rounds only the first segment start to the half hour for the WORKED-MINUTES 
     // A KIJELZETT érkezési idő (effectiveStartLabel) ettől függetlenül mindig a nyers idő marad.
     expect($service->effectiveStartLabel($morning, true))->toBe('05:20');
     expect($service->effectiveStartLabel($afternoon, false))->toBe('12:47');
+});
+
+it('clamps an early arrival to the employee\'s shift pattern start instead of the half-hour rounding grid', function () {
+    // Műszakkezdés 06:00. A fél órás kerekítés önmagában 05:29-et 05:30-ra kerekítené, ami
+    // még mindig a műszakkezdés ELŐTT van -- a dolgozó 30 percnyi korai érkezése tévesen
+    // ledolgozottnak számítana. A műszakrend ismeretében a kezdés 06:00-ra korlátozódik.
+    $company = Company::create(['name' => 'Műszakrend Kft.']);
+    $pattern = ShiftPattern::create([
+        'name' => 'Reggeles', 'days_mask' => 0b1111111, 'start_time' => '06:00:00', 'end_time' => '14:00:00',
+    ]);
+    $employee = Employee::forceCreate([
+        'name' => 'Korai Érkező', 'company_id' => $company->id, 'shift_pattern_id' => $pattern->id,
+    ]);
+    $service = new OvertimeBalanceService();
+
+    $early = TimeEntry::forceCreate([
+        'employee_id' => $employee->id, 'company_id' => $company->id,
+        'type' => 'presence', 'status' => 'checked_out',
+        'start_date' => '2026-11-03', 'start_time' => '05:29:00',
+        'end_date' => '2026-11-03', 'end_time' => '14:30:00',
+        'needs_review' => true,
+    ]);
+
+    // 06:00-14:30 = 510 perc (8:30), NEM 05:30-14:30 = 540 perc (9:00).
+    expect($service->totalWorkedMinutesForDay(collect([$early]), $employee))->toBe(510);
+
+    // A KIJELZETT érkezési idő továbbra is a nyers, tényleges időpont marad.
+    expect($service->effectiveStartLabel($early, true))->toBe('05:29');
+
+    // Egy ténylegesen MŰSZAKKEZDÉS UTÁNI (késői) érkezésnél a meglévő fél órás kerekítés
+    // (a dolgozó javára) változatlanul működik -- ezt a javítás nem érinti.
+    $late = TimeEntry::forceCreate([
+        'employee_id' => $employee->id, 'company_id' => $company->id,
+        'type' => 'presence', 'status' => 'checked_out',
+        'start_date' => '2026-11-04', 'start_time' => '06:10:00',
+        'end_date' => '2026-11-04', 'end_time' => '14:30:00',
+        'needs_review' => true,
+    ]);
+
+    // 06:30-14:30 = 480 perc (8:00), a meglévő fél órás kerekítés szerint.
+    expect($service->totalWorkedMinutesForDay(collect([$late]), $employee))->toBe(480);
 });
 
 it('does not treat a short first segment as an overnight shift just because rounding pushed the start past the end', function () {

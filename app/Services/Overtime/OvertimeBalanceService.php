@@ -117,11 +117,18 @@ class OvertimeBalanceService
      * kettős számítás (és az abból eredő eltérés-lehetőség) elkerülésére.
      *
      * @param  Collection<int, TimeEntry>  $entriesForDay
+     * @param  Employee|null  $employee  ha van beállított műszakrendje, a nap első szakaszának
+     *                                    kezdése a műszak hivatalos kezdetéig korlátozódik (nem
+     *                                    azon túl), ha a dolgozó korábban érkezett annál – a fél
+     *                                    órás kerekítés (lásd lent) enélkül a műszakkezdéshez közeli,
+     *                                    de korábbi érkezést is részben ledolgozottnak számolná
+     *                                    (pl. 06:00-ás műszaknál 05:29 -> 05:30-ra kerekítve).
      * @return array<int, array{start: Carbon, end: Carbon}>  spl_object_id($entry) => intervallum
      */
-    private function closedIntervalsForDay(Collection $entriesForDay): array
+    private function closedIntervalsForDay(Collection $entriesForDay, ?Employee $employee = null): array
     {
         $sorted = $this->sortEntriesForDay($entriesForDay);
+        $shiftStartHm = $employee?->shiftPattern?->start_time ? substr($employee->shiftPattern->start_time, 0, 5) : null;
 
         $result = [];
         foreach ($sorted as $i => $entry) {
@@ -141,7 +148,11 @@ class OvertimeBalanceService
                 $end = $end->copy()->addDay();
             }
 
-            $startHm = $i === 0 ? TimeRounding::roundStartUpToHalfHour($rawStartHm) : $rawStartHm;
+            if ($i === 0 && $shiftStartHm !== null && $rawStartHm < $shiftStartHm) {
+                $startHm = $shiftStartHm;
+            } else {
+                $startHm = $i === 0 ? TimeRounding::roundStartUpToHalfHour($rawStartHm) : $rawStartHm;
+            }
             $start = Carbon::parse($entry->start_date->toDateString() . ' ' . $startHm . ':00');
             if ($start->lessThan($rawStart)) {
                 // A fél órás kerekítés éjfélen túlra csúszott (pl. 23:45 -> 00:00) – a kerekített
@@ -176,10 +187,10 @@ class OvertimeBalanceService
      *                                                       még ha nincs is ledolgozott percük.
      * @return array<int, int>  spl_object_id($entry) => ledolgozott percek
      */
-    public function segmentMinutesForDay(Collection $entriesForDay): array
+    public function segmentMinutesForDay(Collection $entriesForDay, ?Employee $employee = null): array
     {
         $result = [];
-        foreach ($this->closedIntervalsForDay($entriesForDay) as $id => $interval) {
+        foreach ($this->closedIntervalsForDay($entriesForDay, $employee) as $id => $interval) {
             // A kerekítés a napon belül a kilépés fölé csúsztathatja a kezdést (pl. nagyon rövid
             // szakasznál) – ilyenkor 0 a ledolgozott idő, nem negatív. A Carbon diffInMinutes()
             // alapból abszolút értéket ad vissza, ezért itt explicit előjeles különbség kell,
@@ -208,9 +219,9 @@ class OvertimeBalanceService
      *
      * @param  Collection<int, TimeEntry>  $entriesForDay  a nap ÖSSZES (nyitott is) Presence szakasza
      */
-    public function totalWorkedMinutesForDay(Collection $entriesForDay): int
+    public function totalWorkedMinutesForDay(Collection $entriesForDay, ?Employee $employee = null): int
     {
-        $intervals = $this->closedIntervalsForDay($entriesForDay);
+        $intervals = $this->closedIntervalsForDay($entriesForDay, $employee);
         if (empty($intervals)) {
             return 0;
         }

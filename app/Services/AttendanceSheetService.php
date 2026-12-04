@@ -147,13 +147,13 @@ class AttendanceSheetService
                 // (nincs küszöb/tolerancia-levonás), a "rendes" oszlopba pedig a szabadság
                 // fix 8 órája kerül.
                 $presenceMinutes = $completeEntries->isNotEmpty()
-                    ? $this->overtimeService->totalWorkedMinutesForDay($entriesToday)
+                    ? $this->overtimeService->totalWorkedMinutesForDay($entriesToday, $employee)
                     : 0;
                 $regularMinutes = self::VACATION_CREDIT_MINUTES;
                 $overtimeMinutes = $presenceMinutes;
                 $dayWorkedMinutes = self::VACATION_CREDIT_MINUTES + $presenceMinutes;
             } elseif ($completeEntries->isNotEmpty()) {
-                $workedMinutes = $this->overtimeService->totalWorkedMinutesForDay($entriesToday);
+                $workedMinutes = $this->overtimeService->totalWorkedMinutesForDay($entriesToday, $employee);
                 [$regularMinutes] = $this->overtimeService->splitMinutes($workedMinutes, $standardMinutes);
                 // Előjeles eltérés a küszöbtől: alatta negatív – ez a túlóra-keret
                 // terhére megy (ld. TimeEntryObserver / OvertimeBalanceService::applyDelta).
@@ -233,7 +233,7 @@ class AttendanceSheetService
                 // kerekített műszakkezdésből számolt ledolgozott időt tükrözi (ld.
                 // OvertimeBalanceService::segmentMinutesForDay).
                 $sortedToday = $this->overtimeService->sortEntriesForDay($entriesToday);
-                $segmentMinuteMap = $this->overtimeService->segmentMinutesForDay($entriesToday);
+                $segmentMinuteMap = $this->overtimeService->segmentMinutesForDay($entriesToday, $employee);
                 $segments = $sortedToday->map(function (TimeEntry $e, int $i) use ($segmentMinuteMap) {
                     $minutes = $segmentMinuteMap[spl_object_id($e)] ?? null;
                     return [
