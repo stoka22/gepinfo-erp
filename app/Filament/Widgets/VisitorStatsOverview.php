@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Models\PageVisit;
+use App\Models\WebsiteInquiry;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Facades\Auth;
@@ -57,6 +58,25 @@ class VisitorStatsOverview extends StatsOverviewWidget
                 ->description('elmúlt 7 nap');
         }
 
+        $inquiryViews = PageVisit::where('route_name', 'weboldal-igenyfelmero')->where('created_at', '>=', now()->subDays(30))->count();
+        $inquirySubmits = WebsiteInquiry::where('created_at', '>=', now()->subDays(30))->count();
+        $stats[] = Stat::make('Igényfelmérő kitöltési arány', self::formatRate($inquirySubmits, $inquiryViews))
+            ->description("{$inquirySubmits} kitöltés / {$inquiryViews} megnyitás, elmúlt 30 nap");
+
+        $trainingViews = PageVisit::where('route_name', 'oktatas')->where('created_at', '>=', now()->subDays(30))->count();
+        $downloadViews = PageVisit::where('route_name', 'oktatas.download')->where('created_at', '>=', now()->subDays(30))->count();
+        $stats[] = Stat::make('Oktatási anyag letöltési arány', self::formatRate($downloadViews, $trainingViews))
+            ->description("{$downloadViews} letöltés / {$trainingViews} megnyitás, elmúlt 30 nap");
+
         return $stats;
+    }
+
+    public static function formatRate(int $numerator, int $denominator): string
+    {
+        if ($denominator === 0) {
+            return '—';
+        }
+
+        return number_format($numerator / $denominator * 100, 1, ',', ' ') . '%';
     }
 }
