@@ -44,7 +44,7 @@ class ShiftPresenceTable extends BaseWidget
                     ->label('Cég')
                     ->sortable()
                     ->searchable()
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 // Műszak neve + tooltip a mai ablakról
                 Tables\Columns\TextColumn::make('shift_display')
@@ -61,18 +61,25 @@ class ShiftPresenceTable extends BaseWidget
                     ->sortable(query: fn (\Illuminate\Database\Eloquent\Builder $q, string $direction) =>
                         $q->orderBy('shift', $direction) // <-- VALÓDI MEZŐ
                     ),
-                Tables\Columns\BadgeColumn::make('mode')
-                    ->label('Jelleg')
-                    ->state(function (Employee $record) use ($today) {
-                        $e = $this->firstPresenceEntryToday($record->id, $today);
-                        return $e?->entry_method === 'card' ? 'Kártya' : ($e ? 'Irodai' : null);
-                    })
-                    ->color(fn ($state) => $state === 'Kártya' ? 'success' : 'warning')
-                    ->toggleable(),
-
                 Tables\Columns\TextColumn::make('first_check_in')
                     ->label('Bejelentkezés')
                     ->state(fn (Employee $record) => $this->firstCheckInToday($record->id, $today))
+                    // A "Jelleg" (Kártya/Irodai) korábban külön oszlop volt -- ikonná
+                    // olvasztva itt, hogy kevesebb oszlop legyen és ne csorduljon a táblázat.
+                    ->icon(function (Employee $record) use ($today) {
+                        $method = $this->firstPresenceEntryToday($record->id, $today)?->entry_method;
+                        return match ($method) {
+                            'card' => 'heroicon-o-credit-card',
+                            'office' => 'heroicon-o-building-office-2',
+                            default => null,
+                        };
+                    })
+                    ->iconColor(fn (Employee $record) => $this->firstPresenceEntryToday($record->id, $today)?->entry_method === 'card' ? 'success' : 'warning')
+                    ->tooltip(fn (Employee $record) => match ($this->firstPresenceEntryToday($record->id, $today)?->entry_method) {
+                        'card' => 'Kártyás beléptetés',
+                        'office' => 'Irodai (kézi) rögzítés',
+                        default => null,
+                    })
                     ->color(function (Employee $record) use ($today) {
                         $e = $this->firstPresenceEntryToday($record->id, $today);
                         return ($e && ($e->entry_method === 'office' || $e->is_modified)) ? 'danger' : null;
@@ -301,14 +308,18 @@ class ShiftPresenceTable extends BaseWidget
     }
 
 
-    /** Dolgozók, akik MA nincsenek távolléten, ÉS a cégcsoport tagjai */
+    /**
+     * Dolgozók, akik MA nincsenek távolléten, a cégcsoport tagjai, ÉS akiknek ma munkanapjuk
+     * van a műszakrendjük szerint -- VAGY már bejelentkeztek ma (pl. hétvégi túlóra esetén így
+     * is látszanak). Nélküle hétvégén/szabadnapon is megjelent minden dolgozó a vezérlőpulton.
+     */
     protected function baseQueryForToday(Carbon $today): Builder
     {
         $d = $today->toDateString();
         $groupIds = $this->companyGroupIds();
 
-        return Employee::query()
-            ->with(['company'])
+        $query = Employee::query()
+            ->with(['company', 'shiftPattern.dayOverrides'])
             ->when($groupIds !== null, fn ($q) => $q->whereIn('company_id', $groupIds))
             ->whereDoesntHave('timeEntries', function ($q) use ($d) {
                 $q->whereIn('type', [TimeEntryType::Vacation->value, TimeEntryType::SickLeave->value, TimeEntryType::UnauthorizedAbsence->value])
@@ -317,6 +328,19 @@ class ShiftPresenceTable extends BaseWidget
                       $qq->whereNull('end_date')->orWhereDate('end_date', '>=', $d);
                   });
             });
+
+        $dow = $today->dayOfWeekIso - 1; // 0=Hétfő..6=Vasárnap, ld. ShiftPatternDay::dayMap()
+
+        $nonWorkingTodayIds = $query->get()
+            ->reject(fn (Employee $employee) => $this->isCheckedInToday($employee->id, $today))
+            ->reject(function (Employee $employee) use ($today, $dow) {
+                $pattern = $employee->shiftPatternOn($today);
+
+                return $pattern ? $pattern->appliesToDow($dow) : $dow <= 4; // nincs minta: alapértelmezetten H-P munkanap
+            })
+            ->pluck('id');
+
+        return $query->whereNotIn('id', $nonWorkingTodayIds);
     }
 
     /** Cégcsoport azonosítók: jelenlegi tenant/user cégének csoportja */
