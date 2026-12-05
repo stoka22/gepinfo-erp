@@ -103,6 +103,17 @@
                     <a href="{{ route('szolgaltatasok.index') }}" style="color:#e2e8f0;" class="hover:opacity-80 transition">Szolgáltatások</a>
                     <a href="{{ route('oktatas') }}" style="color:#e2e8f0;" class="hover:opacity-80 transition">Oktatás</a>
                     <a href="{{ route('kapcsolat') }}" style="color:#e2e8f0;" class="hover:opacity-80 transition">Kapcsolat</a>
+                    <a href="https://38c434c5.gepinfo.hu/admin"
+                       target="_blank" rel="noopener noreferrer"
+                       title="Belépés"
+                       aria-label="Belépés"
+                       style="color:#60a5fa;"
+                       class="inline-flex items-center hover:opacity-80 transition">
+                        <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="5" y="11" width="14" height="10" rx="2" />
+                            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                        </svg>
+                    </a>
                 </nav>
             </div>
 
