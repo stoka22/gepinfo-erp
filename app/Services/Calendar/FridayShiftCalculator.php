@@ -21,6 +21,9 @@ class FridayShiftCalculator
     public const LATITUDE = 46.378;
     public const LONGITUDE = 18.132;
 
+    /** A "Délután" minta szabványos hossza (14:30-23:00), ld. startSuggestion(). */
+    public const DEFAULT_SHIFT_DURATION_MINUTES = 510; // 8:30
+
     public function __construct(
         private readonly float $latitude = self::LATITUDE,
         private readonly float $longitude = self::LONGITUDE,
@@ -45,7 +48,7 @@ class FridayShiftCalculator
         $sunsetInfo = date_sun_info($friday->copy()->startOfDay()->getTimestamp(), $this->latitude, $this->longitude);
         $sunset = $friday->copy()->setTimestamp((int) $sunsetInfo['sunset']);
 
-        $endHm = TimeRounding::roundToNearestHalfHour($sunset->copy()->subHour()->format('H:i'));
+        $endHm = $this->sunsetMinusOneHour($friday);
 
         $standardDurationMinutes = $this->minutesBetween($standardStartHm, $standardEndHm);
         $endMinutes = $this->toMinutes($endHm);
@@ -54,6 +57,42 @@ class FridayShiftCalculator
         $startHm = max($minStartHm, min($maxStartHm, $startHm));
 
         return ['start' => $startHm, 'end' => $endHm, 'sunset' => $sunset->format('H:i')];
+    }
+
+    /**
+     * Tisztán tájékoztató érték bármely napra: napnyugta - 1 óra, legközelebbi fél órára kerekítve.
+     * A compute() ezt használja a vég kiszámítására is.
+     */
+    public function sunsetMinusOneHour(CarbonInterface $date): string
+    {
+        $sunsetInfo = date_sun_info($date->copy()->startOfDay()->getTimestamp(), $this->latitude, $this->longitude);
+        $sunset = $date->copy()->setTimestamp((int) $sunsetInfo['sunset']);
+
+        return TimeRounding::roundToNearestHalfHour($sunset->copy()->subHour()->format('H:i'));
+    }
+
+    /**
+     * A nyers napnyugta egy konkrét napra, legközelebbi fél órára kerekítve (nincs -1 órás
+     * levonás) -- a Napcsoport-szerkesztőn ez a tájékoztató érték és a startSuggestion() alapja.
+     */
+    public function sunset(CarbonInterface $date): string
+    {
+        $sunsetInfo = date_sun_info($date->copy()->startOfDay()->getTimestamp(), $this->latitude, $this->longitude);
+        $sunset = $date->copy()->setTimestamp((int) $sunsetInfo['sunset']);
+
+        return TimeRounding::roundToNearestHalfHour($sunset->format('H:i'));
+    }
+
+    /**
+     * Egyszerű kezdés-javaslat egy konkrét napra: napnyugta, mínusz a szabványos műszakhossz
+     * (alapértelmezetten 8:30) -- a Napcsoport-szerkesztőn péntekre ezzel töltődik fel
+     * alapértelmezetten a kezdés mező, illetve a "pipa" gomb is ezt tölti be.
+     */
+    public function startSuggestion(CarbonInterface $date, int $standardDurationMinutes = self::DEFAULT_SHIFT_DURATION_MINUTES): string
+    {
+        $endMinutes = $this->toMinutes($this->sunset($date));
+
+        return TimeRounding::roundToNearestHalfHour($this->toHm($endMinutes - $standardDurationMinutes));
     }
 
     private function minutesBetween(string $startHm, string $endHm): int

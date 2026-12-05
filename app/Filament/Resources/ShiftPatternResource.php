@@ -6,8 +6,12 @@ use App\Filament\Resources\ShiftPatternResource\Pages;
 use App\Models\EmployeeShiftAssignment;
 use App\Models\ShiftPattern;
 use App\Models\ShiftPatternDay;
+use App\Services\Calendar\FridayShiftCalculator;
+use Carbon\Carbon;
 use Filament\Forms;
 use Filament\Forms\Form;
+use Filament\Forms\Get;
+use Filament\Forms\Set;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -55,6 +59,35 @@ class ShiftPatternResource extends Resource
                 ->label('Műszak vége')->seconds(false)->required()
                 ->helperText('Ha a vége kisebb, mint a kezdés, a minta átlóg másnapra.'),
 
+            Forms\Components\DatePicker::make('generate_friday_override_for')
+                ->label('Pénteki napnyugta-javaslat generálása (a hét péntekje)')
+                ->dehydrated(false)
+                ->default(fn () => Carbon::now()->next(Carbon::FRIDAY)->toDateString())
+                ->suffixAction(
+                    Forms\Components\Actions\Action::make('generateFridayOverride')
+                        ->label('Hozzáadás a felülbírálásokhoz')
+                        ->icon('heroicon-o-sparkles')
+                        ->action(function (Get $get, Set $set) {
+                            $friday = $get('generate_friday_override_for');
+                            if (! $friday) {
+                                return;
+                            }
+                            $friday = Carbon::parse($friday);
+                            // A Repeater üres sablonsorát (day_of_week=null) nem hagyjuk benne --
+                            // különben a kötelező mezők miatt sosem menthető el a form.
+                            $current = array_filter($get('dayOverrides') ?? [], fn ($row) => filled($row['day_of_week'] ?? null));
+                            $current[] = [
+                                'day_of_week' => 4, // péntek (ld. ShiftPatternDay::dayMap())
+                                'start_time' => (new FridayShiftCalculator())->startSuggestion($friday),
+                                'end_time' => $get('end_time') ?? '23:00',
+                                'valid_from' => $friday->toDateString(),
+                                'valid_to' => $friday->toDateString(),
+                            ];
+                            $set('dayOverrides', $current);
+                        }),
+                )
+                ->columnSpanFull(),
+
             Forms\Components\Repeater::make('dayOverrides')
                 ->label('Nap-specifikus felülbírálás')
                 ->relationship()
@@ -70,7 +103,7 @@ class ShiftPatternResource extends Resource
                     Forms\Components\DatePicker::make('valid_to')->label('Érvényes eddig')
                         ->helperText('Üresen hagyva: a következő (újabb kezdésű) sorig / visszavonásig érvényes.'),
                 ])
-                ->helperText('Csak azokhoz a napokhoz adj sort, amik a fenti alap kezdés/vég időtől eltérnek (pl. a péntek a napnyugtához igazodó délutános műszaknál). Egy napnak TÖBB, egymást követő időszakra szóló sora is lehet -- ez minden erre a mintára beállított dolgozóra egyszerre érvényes, nem kell dolgozónként külön beállítani.')
+                ->helperText('Csak azokhoz a napokhoz adj sort, amik a fenti alap kezdés/vég időtől eltérnek (pl. a péntek a napnyugtához igazodó délutános műszaknál -- erre a fenti "Pénteki napnyugta-javaslat hozzáadása" gomb automatikusan felvesz egy sort a kiválasztott hét péntekjére). Egy napnak TÖBB, egymást követő időszakra szóló sora is lehet -- ez minden erre a mintára beállított dolgozóra egyszerre érvényes, nem kell dolgozónként külön beállítani.')
                 ->createItemButtonLabel('Nap hozzáadása')
                 ->columns(4)
                 ->columnSpanFull(),

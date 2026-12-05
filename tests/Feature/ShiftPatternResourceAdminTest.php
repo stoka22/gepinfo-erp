@@ -8,6 +8,8 @@ use App\Models\Employee;
 use App\Models\EmployeeShiftAssignment;
 use App\Models\ShiftPattern;
 use App\Models\User;
+use App\Services\Calendar\FridayShiftCalculator;
+use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 
 // Regressziós teszt: a ShiftPatternResource form()-ja mostantól egy relationship()-es
@@ -62,4 +64,40 @@ it('renders the shift pattern edit form with an existing day override and employ
     Livewire::test(EditShiftPattern::class, ['record' => $pattern->getRouteKey()])
         ->assertOk()
         ->assertSeeText('Teszt Dolgozó');
+});
+
+it('generates a Friday day-override from the sunset suggestion when the generator button is used, and saves it', function () {
+    actingAsAdminForShiftPatterns();
+
+    $friday = Carbon::parse('2026-12-11');
+    $expectedStart = (new FridayShiftCalculator())->startSuggestion($friday);
+    expect($expectedStart)->not->toBe('14:30'); // a teszt csak akkor bizonyít valamit, ha tényleg eltér az alaptól
+
+    $test = Livewire::test(CreateShiftPattern::class)
+        ->fillForm([
+            'name' => 'Délután',
+            'start_time' => '14:30',
+            'end_time' => '23:00',
+            'generate_friday_override_for' => '2026-12-11',
+            'breaks' => [], // a Repeater alapértelmezett üres sablonsora kötelező mezőket hagyna validálatlanul
+        ])
+        ->call('mountFormComponentAction', 'data.generate_friday_override_for', 'generateFridayOverride');
+
+    $overrides = collect($test->get('data.dayOverrides'));
+    expect($overrides)->toHaveCount(1);
+    expect($overrides->first())->toMatchArray([
+        'day_of_week' => 4,
+        'start_time' => $expectedStart,
+        'end_time' => '23:00',
+        'valid_from' => '2026-12-11',
+        'valid_to' => '2026-12-11',
+    ]);
+
+    $test->call('create')->assertHasNoFormErrors();
+
+    $pattern = ShiftPattern::where('name', 'Délután')->first();
+    $saved = $pattern->dayOverrides()->where('day_of_week', 4)->first();
+    expect($saved)->not->toBeNull();
+    expect($saved->start_time)->toBe($expectedStart . ':00');
+    expect($saved->valid_from->toDateString())->toBe('2026-12-11');
 });

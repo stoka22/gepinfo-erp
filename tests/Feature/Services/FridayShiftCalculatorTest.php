@@ -72,6 +72,19 @@ it('clamps the start down to the maximum (the morning shift\'s end) when the dur
     expect($result['start'])->toBe('14:30');
 });
 
+it('suggests a start exactly the standard duration before the raw sunset, without any min/max clamp or -1 hour buffer', function () {
+    // A Napcsoport-szerkesztő "pipa" gombja (és péntekre az alapértelmezett feltöltés) ezt
+    // hívja -- egyszerű eltolás a nyers napnyugtából, NINCS -1 órás puffer és NINCS min/max
+    // korlát (szemben a compute()-tal), mert itt a felhasználó bármikor felülírhatja kézzel.
+    $calculator = new FridayShiftCalculator();
+    $friday = Carbon::parse('2026-12-11');
+
+    $end = $calculator->sunset($friday);
+    $start = $calculator->startSuggestion($friday);
+
+    expect(friday_shift_minutes($end) - friday_shift_minutes($start))->toBe(FridayShiftCalculator::DEFAULT_SHIFT_DURATION_MINUTES);
+});
+
 it('rounds to the nearest half hour, not just up', function () {
     expect(TimeRounding::roundToNearestHalfHour('19:14'))->toBe('19:00')
         ->and(TimeRounding::roundToNearestHalfHour('19:16'))->toBe('19:30')
