@@ -165,7 +165,7 @@ class TimeEntryTable
                                 TimeEntryType::UnauthorizedAbsence->value,
                                 // Presence kimarad → alapból rejtve
                             ])
-                            ->columns(4),
+                            ->columns(1),
                         // Pontos keresés: ha egy konkrét dolgozó + dátum meg van adva, a típus-
                         // szűrés (és a fenti "Presence alapból rejtve" alapértelmezés) TELJESEN
                         // felülíródik -- enélkül egy hétköznapi, needs_review=false jelenlét-
