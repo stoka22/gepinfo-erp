@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Filament\Pages;
+namespace App\Filament\User\Pages;
 
 use App\Filament\Resources\EmployeeResource\Widgets\EmployeeLeaveCard;
 use App\Filament\Resources\EmployeeResource\Widgets\EmployeeOvertimeCard;

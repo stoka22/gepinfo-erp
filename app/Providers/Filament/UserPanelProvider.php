@@ -39,7 +39,7 @@ class UserPanelProvider extends PanelProvider
 
             // csak a Vezérlőpult marad a főoldalnak
             ->pages([
-                \App\Filament\Pages\UserDashboard::class,
+                \App\Filament\User\Pages\UserDashboard::class,
                 \App\Filament\Pages\CapabilityMatrix::class,
             ])
             ->homeUrl(fn () => route('filament.user.pages.dashboard'))
@@ -77,6 +77,11 @@ class UserPanelProvider extends PanelProvider
 
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')
+            // A UserDashboard a saját (csak ezt a panelt kiszolgáló) namespace-ében van, NEM a
+            // fenti, admin panellel is megosztott app/Filament/Pages mappában -- enélkül a
+            // közös mappa discoverPages()-e mindkét panelbe felvette volna a "dashboard" slug-ot
+            // viselő osztályt, és a két Dashboard route egymást írta felül (ld. git history).
+            ->discoverPages(in: app_path('Filament/User/Pages'), for: 'App\\Filament\\User\\Pages')
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\\Filament\\Widgets')
 
             ->middleware([

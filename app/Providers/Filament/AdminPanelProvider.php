@@ -66,13 +66,19 @@ class AdminPanelProvider extends PanelProvider
 
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')
+            // A Dashboard a saját (csak ezt a panelt kiszolgáló) namespace-ében van, NEM a
+            // fenti, a user panellel is megosztott app/Filament/Pages mappában -- a Filament
+            // vendor Dashboard ősosztálya minden leszármazottat a panel GYÖKÉR route-jára
+            // ('/') regisztrál a slug-tól függetlenül, ezért két ilyen osztály egy közösen
+            // beolvasott mappában egymás route-ját írta felül (ld. git history: a user panel
+            // vezérlőpultja üresen, "nincs dolgozói adatlap" üzenettel jelent meg).
+            ->discoverPages(in: app_path('Filament/Admin/Pages'), for: 'App\\Filament\\Admin\\Pages')
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\\Filament\\Widgets')
             ->pages([
-                \App\Filament\Pages\Dashboard::class,
+                \App\Filament\Admin\Pages\Dashboard::class,
                 \App\Filament\Pages\CapabilityMatrix::class,
             ])
             ->homeUrl(fn() => route('filament.admin.pages.dashboard'))
-            ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,

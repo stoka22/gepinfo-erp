@@ -1,6 +1,6 @@
 <?php
 
-use App\Filament\Pages\Dashboard as AdminDashboard;
+use App\Filament\Admin\Pages\Dashboard as AdminDashboard;
 use App\Filament\Pages\WebsiteAnalytics;
 use App\Filament\Widgets\VisitorDeviceBreakdown;
 use App\Filament\Widgets\VisitorHourlyChart;
