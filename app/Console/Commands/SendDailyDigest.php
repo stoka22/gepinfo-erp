@@ -2,9 +2,12 @@
 
 namespace App\Console\Commands;
 
+use App\Filament\Pages\DeviceFleetHealth;
+use App\Filament\Resources\ItemResource;
 use App\Models\Item;
 use App\Models\User;
 use App\Services\OperationalAlerts;
+use Filament\Notifications\Actions\Action;
 use Filament\Notifications\Notification;
 use Illuminate\Console\Command;
 
@@ -26,16 +29,29 @@ class SendDailyDigest extends Command
         }
 
         $bodyLines = [];
+        $actions = [];
         if ($needsReviewCount > 0) {
             $bodyLines[] = "Felülvizsgálandó jelenlét: {$needsReviewCount} db";
+            $actions[] = Action::make('needsReview')
+                ->label('Felülvizsgálandók megtekintése')
+                ->url(route('admin.time-entries.needs-review'))
+                ->markAsRead();
         }
         if ($lowStockItems->isNotEmpty()) {
             $names = $lowStockItems->take(5)->map(fn (Item $i) => $i->name)->implode(', ');
             $more = $lowStockItems->count() > 5 ? ' (+'.($lowStockItems->count() - 5).' további)' : '';
             $bodyLines[] = "Alacsony készlet: {$lowStockItems->count()} tétel — {$names}{$more}";
+            $actions[] = Action::make('lowStock')
+                ->label('Készlet megtekintése')
+                ->url(ItemResource::getUrl('index'))
+                ->markAsRead();
         }
         if ($offlineDevicesCount > 0) {
             $bodyLines[] = "Offline eszköz: {$offlineDevicesCount} db";
+            $actions[] = Action::make('offlineDevices')
+                ->label('Eszközök megtekintése')
+                ->url(DeviceFleetHealth::getUrl())
+                ->markAsRead();
         }
 
         $admins = User::query()
@@ -52,6 +68,7 @@ class SendDailyDigest extends Command
             ->title('Napi összefoglaló')
             ->body(implode("\n", $bodyLines))
             ->warning()
+            ->actions($actions)
             ->toDatabase();
 
         // notifyNow(): a Filament DatabaseNotification ShouldQueue-t implementál, worker nélkül
