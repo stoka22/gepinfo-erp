@@ -183,4 +183,18 @@ class Employee extends Model
     {
         return $this->hasMany(\App\Models\WorkLog::class, 'employee_id');
     }
+
+    protected static function booted(): void
+    {
+        // Archiváláskor (soft delete) a hozzárendelt belépőkártyát automatikusan
+        // leválasztjuk, hogy "elérhető" állapotba kerüljön és egy másik (akár új)
+        // dolgozóhoz rendelhető legyen -- a kártya UID-ja így nem marad örökre az
+        // archivált dolgozóhoz kötve. A jelenléti ív/munkaidő napló/szabadság-egyenleg
+        // employee_id szerint van tárolva, nem a kártyához -- ezt a leválasztás nem érinti.
+        static::deleted(function (self $employee) {
+            if ($employee->card) {
+                app(\App\Services\CardService::class)->unassign($employee->card->id);
+            }
+        });
+    }
 }
