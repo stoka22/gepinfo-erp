@@ -59,3 +59,26 @@ it('persists the "Terület" (position string) field when saving the edit form', 
 
     expect($employee->refresh()->position)->toBe('Raktáros');
 });
+
+// Regressziós teszt: a lista a statikus employees.shift_pattern_id relációt mutatta, miközben
+// a dolgozó adatlapján lévő "Műszakrend-hozzárendelések" fülön (employee_shift_assignments,
+// dátum-tartományos) beállított, ténylegesen érvényes minta eltérhetett tőle -- a táblázatnak
+// MOST MÁR ugyanazt a forrást (Employee::shiftPatternOn()) kell mutatnia, amit az üzleti logika
+// (pl. a túlóra/ünnepnap-számítás) is használ.
+it('shows the currently-valid shift pattern from the date-ranged assignment, not the stale static relation', function () {
+    $admin = actingAsAdminForEmployees();
+    $oldPattern = \App\Models\ShiftPattern::create(['name' => 'Régi (statikus)', 'start_time' => '06:00:00', 'end_time' => '14:00:00', 'days_mask' => 31]);
+    $newPattern = \App\Models\ShiftPattern::create(['name' => 'Új (hozzárendelt)', 'start_time' => '14:00:00', 'end_time' => '22:00:00', 'days_mask' => 31]);
+
+    $employee = Employee::forceCreate([
+        'name' => 'Műszak Teszt', 'company_id' => $admin->company_id, 'shift_pattern_id' => $oldPattern->id,
+    ]);
+    \App\Models\EmployeeShiftAssignment::create([
+        'employee_id' => $employee->id, 'shift_pattern_id' => $newPattern->id,
+        'valid_from' => '2026-11-01', 'valid_to' => null,
+    ]);
+
+    Livewire::test(ListEmployees::class)
+        ->assertSeeText('Új (hozzárendelt)')
+        ->assertDontSeeText('Régi (statikus)');
+});

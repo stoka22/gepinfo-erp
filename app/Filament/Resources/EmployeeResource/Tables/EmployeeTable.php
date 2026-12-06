@@ -67,11 +67,16 @@ class EmployeeTable
                     ->sortable(query: fn(EloquentBuilder $query) => $query->orderBy('position')),
                 Tables\Columns\TextColumn::make('phone')->label('Telefon')->searchable()->toggleable(),
 
+                // A statikus "shiftPattern" reláció (employees.shift_pattern_id) helyett a
+                // dolgozó adatlapján lévő "Műszakrend-hozzárendelések" fülön (date-ranged
+                // employee_shift_assignments) karbantartott, MA érvényes mintát mutatjuk --
+                // enélkül a táblázat és a dolgozó adatlapja (és az üzleti logika, pl. a
+                // túlóra/ünnepnap-számítás, ami ugyanezt a shiftPatternOn()-t használja) két,
+                // egymástól eltérő adatforrásból dolgozott volna.
                 Tables\Columns\TextColumn::make('shiftPattern.name')
                     ->label('Műszak minta')
-                    ->toggleable()
-                    ->sortable()
-                    ->searchable(),
+                    ->getStateUsing(fn (Employee $record) => $record->shiftPatternOn(now())?->name)
+                    ->toggleable(),
 
                 /*     Tables\Columns\TextColumn::make('shiftPatternInfo')
                     ->label('Idő / Napok')
