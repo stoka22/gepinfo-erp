@@ -238,6 +238,10 @@ class TimeEntryTable
                                      ->whereYear('start_date',  $dt->year);
                     }),
             ])
+            // A szűrő-állapotot a session-ben tartjuk, nem a query-stringben -- enélkül minden
+            // aktív szűrő a belső mezőnevekkel (tableFilters[...]) jelent meg a böngésző címsorában
+            // (lásd ListTimeEntries::$tableFilters, ahol a Livewire #[Url] kötés le van tiltva).
+            ->persistFiltersInSession()
             ->actions([
                 Tables\Actions\Action::make('reviewAutoCheckout')
                     ->label('')

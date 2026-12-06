@@ -6,7 +6,6 @@ use App\Enums\TimeEntryType;
 use App\Filament\Pages\CapacityAnalysis;
 use App\Filament\Pages\DeviceFleetHealth;
 use App\Filament\Resources\ItemResource;
-use App\Filament\Resources\TimeEntryResource;
 use App\Models\Company;
 use App\Models\TimeEntry;
 use App\Services\OperationalAlerts;
@@ -86,8 +85,10 @@ class StatsOverview extends BaseWidget
                 ->descriptionIcon('heroicon-o-exclamation-triangle')
                 ->color($needsReview > 0 ? 'danger' : 'success')
                 // A "Csak felülvizsgálandó" szűrő automatikusan aktiválva nyílik meg —
-                // nem kell utólag rákeresni a listában.
-                ->url(TimeEntryResource::getUrl('index') . '?tableFilters[only_needs_review][isActive]=1'),
+                // nem kell utólag rákeresni a listában. A query-string helyett a route a
+                // lista session-kulcsába írja a szűrőt (lásd routes/web.php), hogy a cél
+                // URL ne tartalmazza a belső szűrő-struktúrát.
+                ->url(route('admin.time-entries.needs-review')),
 
             Stat::make('Alacsony készlet', (string) $lowStock)
                 ->description('Tétel a rendelési szint alatt')

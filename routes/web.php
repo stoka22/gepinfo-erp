@@ -49,6 +49,15 @@ Route::get('/admin/queue-health/delete-stuck', [QueueHealthController::class, 'd
     ->middleware(['auth', EnsureUserIsAdmin::class])
     ->name('admin.queue-health.delete-stuck');
 
+// A "Felülvizsgálandó" KPI-csempe (StatsOverview) erre mutat -- a szűrőt a Time Entries
+// lista saját session-kulcsába írjuk (lásd TimeEntryTable::persistFiltersInSession() és
+// ListTimeEntries::$tableFilters), hogy a cél URL ne tartalmazza a belső szűrő-struktúrát.
+Route::get('/admin/time-entries/needs-review', function () {
+    session()->put('tables.ListTimeEntries_filters', ['only_needs_review' => ['isActive' => true]]);
+
+    return redirect(\App\Filament\Resources\TimeEntryResource::getUrl('index'));
+})->middleware('auth')->name('admin.time-entries.needs-review');
+
 // 1) Régi /login -> Filament USER login
 Route::get('/login', fn() => redirect()->route('filament.user.auth.login'))->name('login');
 //Route::get('jump-codes', [JumpCodeController::class, 'index'])->name('jumpcodes.index');
