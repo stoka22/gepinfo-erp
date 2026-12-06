@@ -45,6 +45,17 @@ class EditEmployee extends EditRecord
         return static::getResource()::getUrl('index');
     }
 
+    // A Mégse alapból document.referrer-re/böngésző-history back()-re támaszkodik, ami
+    // SPA (wire:navigate) módban nem mindig megbízható, és élesben a kezdőoldalra vitt
+    // vissza a dolgozók táblája helyett -- a felhasználó kérésére explicit a listára
+    // mutat, "Vissza" címkével.
+    protected function getCancelFormAction(): Actions\Action
+    {
+        return Actions\Action::make('cancel')
+            ->label('Vissza')
+            ->color('gray')
+            ->url(static::getResource()::getUrl('index'));
+    }
 
     protected function getHeaderActions(): array
     {
