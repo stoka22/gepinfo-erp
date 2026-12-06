@@ -19,7 +19,7 @@ class TimeEntryObserver
      * műszak-tábla, TimeEntryResource űrlap) záródik le egy jelenléti bejegyzés,
      * itt számoljuk ki az órákat és a túlóra-keret módosítását.
      *
-     * needs_review=true esetén (pl. 12 órás auto-kiléptetés) a keretet nem
+     * needs_review=true esetén (pl. 14 órás auto-kiléptetés) a keretet nem
      * érintjük, amíg egy admin jóvá nem hagyja a bejegyzést.
      */
     public function saving(TimeEntry $entry): void

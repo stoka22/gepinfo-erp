@@ -249,7 +249,7 @@ class TimeEntryTable
                     ->icon('heroicon-o-check-badge')
                     ->color('warning')
                     ->requiresConfirmation()
-                    ->modalDescription('Automatikus (12 órás) kiléptetés. Ha az időpont nem pontos, előbb szerkeszd, majd hagyd jóvá, hogy a túlóra-keret elszámolásra kerüljön.')
+                    ->modalDescription('Automatikus (14 órás) kiléptetés. Ha az időpont nem pontos, előbb szerkeszd, majd hagyd jóvá, hogy a túlóra-keret elszámolásra kerüljön.')
                     ->visible(fn (TimeEntry $r) => $r->needs_review && Auth::user()->can('update', $r))
                     ->action(function (TimeEntry $r) {
                         $r->needs_review = false;

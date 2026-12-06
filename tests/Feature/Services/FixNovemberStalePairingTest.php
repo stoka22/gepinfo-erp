@@ -39,8 +39,8 @@ it('splits a <=48h stale-paired entry into a capped first half and an open secon
     expect($first->id)->toBe($bad->id);
     expect($first->status->value)->toBe('checked_out');
     expect($first->start_date->toDateString())->toBe('2026-11-06');
-    expect($first->end_date->toDateString())->toBe('2026-11-07'); // kezdés + 12 óra
-    expect((float) $first->hours)->toBe(12.0);
+    expect($first->end_date->toDateString())->toBe('2026-11-07'); // kezdés + 14 óra
+    expect((float) $first->hours)->toBe(14.0);
     expect($first->needs_review)->toBeTrue();
     expect($first->auto_corrected)->toBeTrue();
     expect($first->is_modified)->toBeFalse();

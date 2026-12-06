@@ -7,8 +7,8 @@ use App\Models\TimeEntry;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 
-it('force-closes a presence entry open for more than 12 hours and flags it for review', function () {
-    Carbon::setTestNow('2026-01-05 21:00:00');
+it('force-closes a presence entry open for more than 14 hours and flags it for review', function () {
+    Carbon::setTestNow('2026-01-05 23:00:00');
 
     $company = Company::create(['name' => 'Test Kft.']);
     $employee = Employee::create(['name' => 'Elfelejtett', 'company_id' => $company->id]);
@@ -20,7 +20,7 @@ it('force-closes a presence entry open for more than 12 hours and flags it for r
         'type' => 'presence',
         'status' => 'checked_in',
         'start_date' => '2026-01-05',
-        'start_time' => '08:00:00', // 13 órája nyitva
+        'start_time' => '08:00:00', // 15 órája nyitva
         'requested_by' => $user->id,
         'approved_by' => $user->id,
     ]);
@@ -32,7 +32,7 @@ it('force-closes a presence entry open for more than 12 hours and flags it for r
     expect($entry->needs_review)->toBeTrue();
     expect($entry->overtime_settled_at)->toBeNull();
     expect($entry->end_date->toDateString())->toBe('2026-01-05');
-    expect($entry->end_time->format('H:i:s'))->toBe('20:00:00');
+    expect($entry->end_time->format('H:i:s'))->toBe('22:00:00');
 
     // A keretet nem érintette, amíg felülvizsgálatra vár.
     expect(OvertimeBalance::where('employee_id', $employee->id)->exists())->toBeFalse();
@@ -40,7 +40,7 @@ it('force-closes a presence entry open for more than 12 hours and flags it for r
     Carbon::setTestNow();
 });
 
-it('does not touch a presence entry that has been open for less than 12 hours', function () {
+it('does not touch a presence entry that has been open for less than 14 hours', function () {
     Carbon::setTestNow('2026-01-05 14:00:00');
 
     $company = Company::create(['name' => 'Test Kft.']);

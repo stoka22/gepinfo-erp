@@ -22,6 +22,14 @@ class TerminalWebhookController extends Controller
     /** Egymás után túl gyorsan (pl. véletlen dupla koppintás) érkező esemény eldobásának ablaka. */
     private const DEBOUNCE_SECONDS = 120;
 
+    /**
+     * Egy 14 órás küszöb miatt automatikusan lezárt bejegyzést ennyi órán belül (az EREDETI
+     * kezdéshez képest) még felülír a valódi kilépés, ahelyett hogy önálló új belépésként
+     * nyílna meg -- pl. egy 12 órás műszak kilépése jellemzően a küszöb után, de még ésszerű
+     * időn belül érkezik.
+     */
+    private const LATE_CHECKOUT_RECOVERY_HOURS = 16;
+
     public function __construct(private StalePresenceCloser $closer)
     {
     }
@@ -117,11 +125,43 @@ class TerminalWebhookController extends Controller
             }
         }
 
+        // Ha a legutóbbi bejegyzést a rendszer a 14 órás küszöb miatt már automatikusan
+        // lezárta (és emberi felülvizsgálat még nem történt), ez az esemény pedig az EREDETI
+        // kezdéshez képest még a visszaállási ablakon (16 óra) belül érkezik, akkor ez a
+        // VALÓDI kilépés -- felülírjuk vele a becsült záróidőt, ahelyett hogy önálló új
+        // belépésként nyitnánk meg. Emberi javítás után (needs_review már false) ez az ág
+        // szándékosan nem él, nehogy felülírja egy admin kézi korrekcióját.
+        if ($latestEntry
+            && $latestEntry->status === TimeEntryStatus::CheckedOut
+            && $latestEntry->auto_corrected
+            && $latestEntry->needs_review
+        ) {
+            $startedAt = $this->closer->startedAt($latestEntry);
+            if ($ts->greaterThan($startedAt) && $startedAt->diffInHours($ts) <= self::LATE_CHECKOUT_RECOVERY_HOURS) {
+                $combinedNote = $note ? trim(($latestEntry->note ? $latestEntry->note . ';' : '') . $note) : $latestEntry->note;
+
+                $latestEntry->update([
+                    'end_date'     => $ts->toDateString(),
+                    'end_time'     => $ts->format('H:i:s'),
+                    'needs_review' => false,
+                    'note'         => $combinedNote,
+                ]);
+
+                $this->logEvent($request, 'ok', 200, 'Késői kilépés rögzítve, felülírta az automatikus kiléptetést: ' . $employee->name);
+                return response()->json(['ok' => true]);
+            }
+        }
+
         $open = $baseQuery()->whereNull('end_time')->whereNull('end_date')->orderByDesc('id')->first();
 
-        if ($open && $this->closer->closeIfStale($open, $ts)) {
-            // Elavult (12 óránál régebb óta nyitva álló) bejegyzés — lezártuk, úgy tekintjük,
-            // mintha a dolgozónak NEM lenne jelenleg nyitott jelenléte.
+        // Ha ez az esemény a nyitott bejegyzés EREDETI kezdéséhez képest a visszaállási
+        // ablakon (16 óra) TÚL érkezik, már nem fogadjuk el valódi kilépésként (pl. egy
+        // elfelejtett kilépés) -- a nyitott bejegyzést a 14 órás becsült határon zárjuk,
+        // felülvizsgálatra jelölve, ez az esemény pedig önálló új belépésként nyílik meg.
+        // 16 órán belül (akár a 14 órás küszöbön túl is, pl. egy hosszabb, de legitim műszak
+        // esetén) ez az esemény simán a VALÓDI kilépésnek számít, nem jelöljük felülvizsgálatra.
+        if ($open && $this->closer->startedAt($open)->diffInHours($ts) > self::LATE_CHECKOUT_RECOVERY_HOURS) {
+            $this->closer->closeIfStale($open, $ts);
             $open = null;
         }
 

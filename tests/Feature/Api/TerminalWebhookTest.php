@@ -104,11 +104,12 @@ it('opens a new check-in when a "check-out" event arrives with no open entry, si
 
 // Regressziós teszt a 2026-11-06-i, élesben azonosított hibára (Csiszár Józsefné): egy
 // elfelejtett kilépés miatt nyitva maradt bejegyzést a szolgáltató két nappal később küldött
-// eseménye tévesen zárt le, 72 órás "ledolgozott időt" generálva. Mostantól a 12 óránál
-// régebbi nyitott bejegyzés a párosításkor automatikusan lezárul (felülvizsgálatra jelölve),
-// a két nappal később érkező esemény pedig -- mivel nincs TÖBBÉ friss nyitott bejegyzés --
-// egy önálló, új belépésként nyílik meg, nem keveredik össze az előzővel.
-it('auto-closes a stale (12h+) open entry instead of wrongly pairing it with a check-out two days later', function () {
+// eseménye tévesen zárt le, 72 órás "ledolgozott időt" generálva. Mostantól egy, az eredeti
+// kezdéshez képest 16 óránál régebbi eseményt a párosításkor már nem fogadunk el valódi
+// kilépésként: a nyitott bejegyzés a 14 órás becsült határon zárul (felülvizsgálatra
+// jelölve), a két nappal később érkező esemény pedig -- mivel nincs TÖBBÉ friss nyitott
+// bejegyzés -- egy önálló, új belépésként nyílik meg, nem keveredik össze az előzővel.
+it('auto-closes a stale (16h+) open entry instead of wrongly pairing it with a check-out two days later', function () {
     postTerminalEvent(terminalEvent(['timestamp' => '2026-11-06 14:30:00']))->assertOk();
 
     postTerminalEvent(terminalEvent(['direction' => 'out', 'timestamp' => '2026-11-08 05:00:00']))->assertOk();
@@ -120,12 +121,52 @@ it('auto-closes a stale (12h+) open entry instead of wrongly pairing it with a c
     expect($stale->status)->toBe(TimeEntryStatus::CheckedOut);
     expect($stale->needs_review)->toBeTrue();
     expect($stale->start_date->toDateString())->toBe('2026-11-06');
-    expect($stale->end_date->toDateString())->toBe('2026-11-07'); // kezdés + 12 óra
-    expect((float) $stale->hours)->toBe(12.0);
+    expect($stale->end_date->toDateString())->toBe('2026-11-07'); // kezdés + 14 óra
+    expect((float) $stale->hours)->toBe(14.0);
 
     $new = $entries->last();
     expect($new->status)->toBe(TimeEntryStatus::CheckedIn);
     expect($new->start_date->toDateString())->toBe('2026-11-08');
+});
+
+// A felhasználói visszajelzés alapján: egy 12 órás (vagy annál kicsit hosszabb, de legitim)
+// műszak valódi kilépését a rendszer eddig tévesen a 12 órás küszöbbel vágta el, ahelyett hogy
+// megvárta/elfogadta volna a tényleges kilépést. Mostantól egy nyitott bejegyzéshez képest
+// 16 órán belül érkező esemény -- akár a 14 órás becsült határon túl is -- a VALÓDI
+// kilépésnek számít, és nem kerül felülvizsgálatra jelölésre.
+it('accepts a real checkout between 14h and 16h as the genuine exit, without flagging it for review', function () {
+    postTerminalEvent(terminalEvent(['timestamp' => '2026-11-06 05:00:00']))->assertOk();
+    postTerminalEvent(terminalEvent(['direction' => 'out', 'timestamp' => '2026-11-06 20:00:00'])) // 15h later
+        ->assertOk();
+
+    $entry = TimeEntry::where('employee_id', $this->employee->id)->first();
+    expect(TimeEntry::where('employee_id', $this->employee->id)->count())->toBe(1);
+    expect($entry->status)->toBe(TimeEntryStatus::CheckedOut);
+    expect($entry->end_time->format('H:i'))->toBe('20:00');
+    expect($entry->needs_review)->toBeFalse();
+    expect($entry->auto_corrected)->toBeFalse();
+});
+
+// Ha a bejegyzést időközben (pl. az 5 percenkénti háttérfeladat) már automatikusan lezárta a
+// 14 órás küszöb miatt, de a valódi kilépés-koppintás az EREDETI kezdéshez képest még a 16
+// órás visszaállási ablakon belül érkezik, ez felülírja a becsült záróidőt ahelyett hogy
+// önálló új belépésként nyílna meg.
+it('lets a late checkout within the 16h recovery window overwrite an already auto-closed entry', function () {
+    postTerminalEvent(terminalEvent(['timestamp' => '2026-11-06 05:00:00']))->assertOk();
+
+    $entry = TimeEntry::where('employee_id', $this->employee->id)->first();
+    app(\App\Services\Attendance\StalePresenceCloser::class)
+        ->closeIfStale($entry, \Carbon\Carbon::parse('2026-11-06 19:00:00')); // 14h -> auto-close, mint a cron tenné
+    expect($entry->fresh()->needs_review)->toBeTrue();
+
+    postTerminalEvent(terminalEvent(['direction' => 'out', 'timestamp' => '2026-11-06 20:30:00'])) // 15.5h
+        ->assertOk();
+
+    expect(TimeEntry::where('employee_id', $this->employee->id)->count())->toBe(1);
+    $entry->refresh();
+    expect($entry->status)->toBe(TimeEntryStatus::CheckedOut);
+    expect($entry->end_time->format('H:i'))->toBe('20:30');
+    expect($entry->needs_review)->toBeFalse();
 });
 
 it('is idempotent when the same event_id is sent twice', function () {

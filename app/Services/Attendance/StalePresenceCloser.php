@@ -7,14 +7,17 @@ use App\Models\TimeEntry;
 use Carbon\Carbon;
 
 /**
- * Egységesen zárja le (becsült kezdés+12h véggel, felülvizsgálatra jelölve) a 12 óránál
+ * Egységesen zárja le (becsült kezdés+14h véggel, felülvizsgálatra jelölve) a 14 óránál
  * régebb óta nyitva álló jelenlét-bejegyzéseket -- ugyanaz a szabály fut le a napi
  * háttérfeladatból (AutoCheckoutStalePresence) ÉS élőben, egy új terminál-esemény
  * feldolgozásakor (TerminalWebhookController), hogy a két hely sose térhessen el egymástól.
+ * A küszöb szándékosan 2 órás ráhagyással van a 12 órás műszak fölött (ld.
+ * TerminalWebhookController::LATE_CHECKOUT_RECOVERY_HOURS), hogy egy hosszabb, de
+ * legitim műszak kilépése még a küszöb előtt, normál kilépésként záruljon.
  */
 class StalePresenceCloser
 {
-    public const MAX_OPEN_HOURS = 12;
+    public const MAX_OPEN_HOURS = 14;
 
     public function startedAt(TimeEntry $entry): Carbon
     {
@@ -40,7 +43,7 @@ class StalePresenceCloser
         $entry->status = TimeEntryStatus::CheckedOut->value;
         $entry->needs_review = true;
         $entry->auto_corrected = true;
-        $entry->note = trim(($entry->note ? $entry->note . '; ' : '') . 'Automatikus kiléptetés 12 óra után – ellenőrzést igényel.');
+        $entry->note = trim(($entry->note ? $entry->note . '; ' : '') . 'Automatikus kiléptetés 14 óra után – ellenőrzést igényel.');
         $entry->save();
 
         return true;
