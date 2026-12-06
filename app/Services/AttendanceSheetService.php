@@ -205,6 +205,7 @@ class AttendanceSheetService
 
                 $isModified = $entriesToday->contains(fn (TimeEntry $e) => (bool) $e->is_modified)
                     || (bool) ($absence['isModified'] ?? false);
+                $isAutoCorrected = $entriesToday->contains(fn (TimeEntry $e) => (bool) $e->auto_corrected);
 
                 // Napi több be-/kilépés esetén a legkorábbi érkezés és a legkésőbbi távozás jelenik meg
                 // (megegyezik azzal, ahogy a "ma" nézet is összegzi a kiosk-widgeten) — a KIJELZETT
@@ -241,6 +242,7 @@ class AttendanceSheetService
                         'end'        => $e->end_time?->format('H:i'),
                         'hoursLabel' => $minutes !== null ? $this->formatMinutes($minutes) : null,
                         'isModified' => (bool) $e->is_modified,
+                        'autoCorrected' => (bool) $e->auto_corrected,
                         'location'   => $e->location,
                     ];
                 })->values()->all();
@@ -257,6 +259,7 @@ class AttendanceSheetService
                     'hoursLabel'    => $regularMinutes !== null ? $this->formatMinutes($regularMinutes) : null,
                     'overtimeLabel' => $overtimeMinutes !== null ? $this->formatMinutes($overtimeMinutes) : null,
                     'isModified'    => $isModified,
+                    'autoCorrected' => $isAutoCorrected,
                     'segments'      => $segments,
                 ];
             }

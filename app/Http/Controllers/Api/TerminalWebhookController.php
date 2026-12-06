@@ -9,6 +9,8 @@ use App\Models\Card;
 use App\Models\TerminalWebhookFailure;
 use App\Models\TimeEntry;
 use App\Models\User;
+use App\Services\Attendance\StalePresenceCloser;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -17,6 +19,13 @@ use Carbon\Carbon;
 
 class TerminalWebhookController extends Controller
 {
+    /** Egymás után túl gyorsan (pl. véletlen dupla koppintás) érkező esemény eldobásának ablaka. */
+    private const DEBOUNCE_SECONDS = 120;
+
+    public function __construct(private StalePresenceCloser $closer)
+    {
+    }
+
     public function store(Request $request): JsonResponse
     {
         $token = $request->header('X-Auth-Token');
@@ -77,24 +86,63 @@ class TerminalWebhookController extends Controller
 
         $note = !empty($data['event_id']) ? 'terminal_event_id=' . $data['event_id'] : null;
 
-        if ($data['direction'] === 'in') {
-            $open = TimeEntry::where('employee_id', $employee->id)
-                ->where('type', TimeEntryType::Presence->value)
-                ->whereNull('end_time')
-                ->whereNull('end_date')
-                // A worklog-importból származó, szándékosan nyitva hagyott régi sorokat (lásd
-                // AutoCheckoutStalePresence) a terminál nem veheti figyelembe aktuális nyitott
-                // műszakként, különben a valódi belépés-eseményt hibásan duplikátumnak hinné.
-                ->where(fn ($q) => $q->whereNull('entry_method')->orWhere('entry_method', '!=', 'worklog-import'))
-                ->orderByDesc('id')
-                ->first();
+        // A szolgáltató saját be-/kilépés állapota megbízhatatlan -- a terminál rendszere napokig
+        // "bejelentkezve" tud tartani egy kártyát, úgyhogy a mezőben kapott direction nem jelenti
+        // megbízhatóan azt, hogy a dolgozó ténylegesen éppen érkezett vagy távozott. A tényleges
+        // irányt MI döntjük el, kizárólag a saját állapotunk (van-e friss nyitott bejegyzés) és az
+        // esemény időbélyege alapján; a nyers direction-t csak megőrizzük (ld. $note /
+        // terminal_event_id, amiben a szolgáltató saját event-azonosítója benne van), a logikában
+        // nem használjuk fel. Élesben azonosítva: Csiszár Józsefné, 2026-11-06 — a korábbi,
+        // dátum-alapú "2 napos ablak" engedte, hogy egy 2 nappal később érkező, a szolgáltató
+        // által "kilépés"-nek címkézett esemény tévesen zárjon le egy elfelejtett kilépésű, azóta
+        // is nyitva álló bejegyzést, 72 órás "ledolgozott időt" generálva egyetlen napra.
+        $baseQuery = fn (): Builder => TimeEntry::where('employee_id', $employee->id)
+            ->where('type', TimeEntryType::Presence->value)
+            // A worklog-importból származó, szándékosan nyitva hagyott régi sorokat (lásd
+            // AutoCheckoutStalePresence) a terminál nem veheti figyelembe aktuális állapotként.
+            ->where(fn ($q) => $q->whereNull('entry_method')->orWhere('entry_method', '!=', 'worklog-import'));
 
-            if ($open) {
-                // már van nyitott jelenlét ehhez a dolgozóhoz -> ne nyissunk másikat
-                $this->logEvent($request, 'ignored_already_checked_in', 200, 'Már volt nyitott belépés, új bejegyzés nem készült.');
-                return response()->json(['ok' => true, 'ignored' => 'already_checked_in']);
+        // Debounce: egy véletlen dupla koppintás (pár másodperc/perc) ne válthasson irányt --
+        // a dolgozó legutóbb érintett bejegyzéséhez (nyitva: a kezdete, lezárva: a vége) képest
+        // túl közeli eseményt egyszerűen eldobjuk.
+        $latestEntry = $baseQuery()->orderByDesc('id')->first();
+        if ($latestEntry) {
+            $lastTouchedAt = $latestEntry->end_time
+                ? Carbon::parse($latestEntry->end_date->toDateString() . ' ' . $latestEntry->end_time->format('H:i:s'))
+                : $this->closer->startedAt($latestEntry);
+
+            if (abs($lastTouchedAt->diffInSeconds($ts, false)) <= self::DEBOUNCE_SECONDS) {
+                $this->logEvent($request, 'debounced', 200, 'Túl közeli ismételt koppintás, figyelmen kívül hagyva.');
+                return response()->json(['ok' => true, 'ignored' => 'debounced']);
             }
+        }
 
+        $open = $baseQuery()->whereNull('end_time')->whereNull('end_date')->orderByDesc('id')->first();
+
+        if ($open && $this->closer->closeIfStale($open, $ts)) {
+            // Elavult (12 óránál régebb óta nyitva álló) bejegyzés — lezártuk, úgy tekintjük,
+            // mintha a dolgozónak NEM lenne jelenleg nyitott jelenléte.
+            $open = null;
+        }
+
+        if ($open) {
+            // Van friss nyitott bejegyzés -> ez az esemény a kilépés.
+            // A note-hoz HOZZÁFŰZZÜK (nem felülírjuk!) ennek az eseménynek az event_id-ját, hogy a
+            // belépés eredeti terminal_event_id-ja megmaradjon a dedup-hoz — ellenkező esetben egy
+            // utólag megismételt belépés-esemény már nem lenne felismerhető duplikátumként, mert a
+            // note időközben a kilépés event_id-jára cserélődött volna.
+            $combinedNote = $note ? trim(($open->note ? $open->note . ';' : '') . $note) : $open->note;
+
+            $open->update([
+                'end_date' => $ts->toDateString(),
+                'end_time' => $ts->format('H:i:s'),
+                'status'   => TimeEntryStatus::CheckedOut->value,
+                'note'     => $combinedNote,
+            ]);
+
+            $this->logEvent($request, 'ok', 200, 'Kilépés rögzítve: ' . $employee->name);
+        } else {
+            // Nincs friss nyitott bejegyzés -> ez az esemény a belépés.
             TimeEntry::create([
                 'employee_id'  => $employee->id,
                 'company_id'   => $employee->company_id,
@@ -112,45 +160,6 @@ class TerminalWebhookController extends Controller
             ]);
 
             $this->logEvent($request, 'ok', 200, 'Belépés rögzítve: ' . $employee->name);
-        } else {
-            $open = TimeEntry::where('employee_id', $employee->id)
-                ->where('type', TimeEntryType::Presence->value)
-                ->whereNull('end_time')
-                ->whereNull('end_date')
-                // Ugyanaz a kizárás, mint a belépésnél: régi worklog-import maradvány nem
-                // zárható le terminál-eseménnyel, mert a hónapokkal korábbi kezdéstől mért
-                // "óraszám" túlcsordítja a hours oszlopot (decimal(5,2)) és 500-at dob.
-                ->where(fn ($q) => $q->whereNull('entry_method')->orWhere('entry_method', '!=', 'worklog-import'))
-                // Egy elkésve újraküldött/retry-zott kilépés-esemény (pl. napokkal korábbi
-                // event, amit a terminál csak most küld újra) nem zárhatja le a dolgozó
-                // KÖZBEN keletkezett, teljesen más napi nyitott belépését — 2 napos ablakon
-                // kívüli nyitott bejegyzést úgy kezelünk, mintha nem is létezne (2026-12-04,
-                // Krizsanovics Brigitta: egy 12-03-i retry téves rossz naphoz párosult).
-                ->where('start_date', '>=', $ts->copy()->subDays(2)->toDateString())
-                ->orderByDesc('id')
-                ->first();
-
-            if (!$open) {
-                Log::warning('Terminal webhook: check-out with no open presence entry', ['employee_id' => $employee->id]);
-                $this->logEvent($request, 'no_open_entry', 409, 'Kilépés érkezett, de nincs nyitott belépés ehhez a dolgozóhoz.');
-                return response()->json(['ok' => false, 'error' => 'no_open_entry'], 409);
-            }
-
-            // Az órák és a túlóra-keret módosítása a TimeEntryObserver-ben történik.
-            // A note-hoz HOZZÁFŰZZÜK (nem felülírjuk!) a kilépés event_id-ját, hogy a
-            // belépés eredeti terminal_event_id-ja megmaradjon a dedup-hoz — ellenkező
-            // esetben egy utólag megismételt belépés-esemény már nem lenne felismerhető
-            // duplikátumként, mert a note időközben a kilépés event_id-jára cserélődött volna.
-            $combinedNote = $note ? trim(($open->note ? $open->note . ';' : '') . $note) : $open->note;
-
-            $open->update([
-                'end_date' => $ts->toDateString(),
-                'end_time' => $ts->format('H:i:s'),
-                'status'   => TimeEntryStatus::CheckedOut->value,
-                'note'     => $combinedNote,
-            ]);
-
-            $this->logEvent($request, 'ok', 200, 'Kilépés rögzítve: ' . $employee->name);
         }
 
         return response()->json(['ok' => true]);

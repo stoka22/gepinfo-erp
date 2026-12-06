@@ -58,13 +58,30 @@ it('creates an open presence entry on check-in', function () {
     expect($entry->end_time)->toBeNull();
 });
 
-it('ignores a duplicate check-in while already checked in', function () {
+// Regressziós teszt: a szolgáltató saját "direction" mezője megbízhatatlan (a szolgáltató
+// rendszere napokig "bejelentkezve" tud tartani egy kártyát) -- a tényleges be-/kilépés
+// irányt a rendszer a saját állapota (van-e friss nyitott bejegyzés) alapján dönti el, a
+// direction mezőt csak megőrzi, nem használja fel. Egy pár másodperc/percen belüli ismételt
+// koppintást (véletlen dupla olvasás) viszont eldob (debounce), nem váltja az irányt.
+it('ignores a same-card event arriving within the debounce window, regardless of its direction', function () {
     postTerminalEvent(terminalEvent())->assertOk();
-    postTerminalEvent(terminalEvent(['timestamp' => '2026-01-05 08:05:00']))
+    postTerminalEvent(terminalEvent(['timestamp' => '2026-01-05 08:01:30']))
         ->assertOk()
-        ->assertJson(['ok' => true, 'ignored' => 'already_checked_in']);
+        ->assertJson(['ok' => true, 'ignored' => 'debounced']);
 
+    $entry = TimeEntry::where('employee_id', $this->employee->id)->first();
     expect(TimeEntry::where('employee_id', $this->employee->id)->count())->toBe(1);
+    expect($entry->status)->toBe(TimeEntryStatus::CheckedIn); // a debounce-olt esemény nem váltott irányt
+});
+
+it('toggles to check-out on a second same-card event outside the debounce window, even if the device also calls it "in"', function () {
+    postTerminalEvent(terminalEvent())->assertOk();
+    postTerminalEvent(terminalEvent(['timestamp' => '2026-01-05 08:05:00'])) // direction: 'in', de már 5 perce nyitva
+        ->assertOk();
+
+    $entry = TimeEntry::where('employee_id', $this->employee->id)->first();
+    expect(TimeEntry::where('employee_id', $this->employee->id)->count())->toBe(1);
+    expect($entry->status)->toBe(TimeEntryStatus::CheckedOut);
 });
 
 it('closes the open entry on check-out and computes hours', function () {
@@ -76,10 +93,39 @@ it('closes the open entry on check-out and computes hours', function () {
     expect((float) $entry->hours)->toBe(8.5);
 });
 
-it('rejects a check-out with no open entry', function () {
-    postTerminalEvent(terminalEvent(['direction' => 'out']))
-        ->assertStatus(409)
-        ->assertJson(['ok' => false, 'error' => 'no_open_entry']);
+it('opens a new check-in when a "check-out" event arrives with no open entry, since direction is not trusted', function () {
+    postTerminalEvent(terminalEvent(['direction' => 'out']))->assertOk();
+
+    $entry = TimeEntry::where('employee_id', $this->employee->id)->first();
+    expect($entry)->not->toBeNull();
+    expect($entry->status)->toBe(TimeEntryStatus::CheckedIn);
+    expect($entry->end_time)->toBeNull();
+});
+
+// Regressziós teszt a 2026-11-06-i, élesben azonosított hibára (Csiszár Józsefné): egy
+// elfelejtett kilépés miatt nyitva maradt bejegyzést a szolgáltató két nappal később küldött
+// eseménye tévesen zárt le, 72 órás "ledolgozott időt" generálva. Mostantól a 12 óránál
+// régebbi nyitott bejegyzés a párosításkor automatikusan lezárul (felülvizsgálatra jelölve),
+// a két nappal később érkező esemény pedig -- mivel nincs TÖBBÉ friss nyitott bejegyzés --
+// egy önálló, új belépésként nyílik meg, nem keveredik össze az előzővel.
+it('auto-closes a stale (12h+) open entry instead of wrongly pairing it with a check-out two days later', function () {
+    postTerminalEvent(terminalEvent(['timestamp' => '2026-11-06 14:30:00']))->assertOk();
+
+    postTerminalEvent(terminalEvent(['direction' => 'out', 'timestamp' => '2026-11-08 05:00:00']))->assertOk();
+
+    $entries = TimeEntry::where('employee_id', $this->employee->id)->orderBy('id')->get();
+    expect($entries)->toHaveCount(2);
+
+    $stale = $entries->first();
+    expect($stale->status)->toBe(TimeEntryStatus::CheckedOut);
+    expect($stale->needs_review)->toBeTrue();
+    expect($stale->start_date->toDateString())->toBe('2026-11-06');
+    expect($stale->end_date->toDateString())->toBe('2026-11-07'); // kezdés + 12 óra
+    expect((float) $stale->hours)->toBe(12.0);
+
+    $new = $entries->last();
+    expect($new->status)->toBe(TimeEntryStatus::CheckedIn);
+    expect($new->start_date->toDateString())->toBe('2026-11-08');
 });
 
 it('is idempotent when the same event_id is sent twice', function () {
@@ -150,14 +196,6 @@ it('records a failure log entry for an unknown card', function () {
     expect($failure->card_uid)->toBe('NOPE');
 });
 
-it('records a failure log entry for a check-out with no open entry', function () {
-    postTerminalEvent(terminalEvent(['direction' => 'out']))->assertStatus(409);
-
-    $failure = TerminalWebhookFailure::first();
-    expect($failure->error_code)->toBe('no_open_entry');
-    expect($failure->http_status)->toBe(409);
-    expect($failure->direction)->toBe('out');
-});
 
 it('records a failure log entry for a validation error', function () {
     postTerminalEvent(terminalEvent(['direction' => 'sideways']))->assertStatus(422);

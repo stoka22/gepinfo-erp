@@ -80,11 +80,11 @@
                     @if (count($day['segments']) > 0)
                         @foreach($day['segments'] as $i => $segment)
                             <tr class="{{ $rowClass }} {{ $i > 0 ? 'segment-row' : '' }}">
-                                <td class="day-col">{{ $i === 0 ? $day['dayNumber'] . ($day['isModified'] ? '*' : '') : '' }}</td>
+                                <td class="day-col">{{ $i === 0 ? $day['dayNumber'] . ($day['isModified'] ? '*' : '') . ($day['autoCorrected'] ? '†' : '') : '' }}</td>
                                 <td>{{ $i === 0 ? $day['date'] . ' (' . $day['dayName'] . ')' : '' }}</td>
                                 <td>{{ $segment['start'] ?? '' }}</td>
                                 <td>{{ $segment['end'] ?? '' }}</td>
-                                <td>{{ $segment['hoursLabel'] ?? '' }}{{ $segment['isModified'] ? '*' : '' }}</td>
+                                <td>{{ $segment['hoursLabel'] ?? '' }}{{ $segment['isModified'] ? '*' : '' }}{{ $segment['autoCorrected'] ? '†' : '' }}</td>
                                 <td>{{ $segment['location'] ?? '' }}</td>
                                 <td>{{ $i === 0 ? $day['note'] : '' }}</td>
                             </tr>
@@ -111,7 +111,7 @@
             </tfoot>
         </table>
 
-        <p class="meta">Ez a részletes nézet minden egyes be-/kilépési szakaszt külön sorban mutat (pl. ebédszünet miatti két be-/kilépés is látszik). Az árnyékolt sorok munkaszüneti napot vagy pihenőnapot jelölnek. A * jelölés utólagosan javított/módosított bejegyzést jelent.</p>
+        <p class="meta">Ez a részletes nézet minden egyes be-/kilépési szakaszt külön sorban mutat (pl. ebédszünet miatti két be-/kilépés is látszik). Az árnyékolt sorok munkaszüneti napot vagy pihenőnapot jelölnek. A * jelölés utólagosan javított/módosított bejegyzést jelent. A † jelölés a rendszer által automatikusan javított (felülvizsgálatra jelölt) bejegyzést jelent.</p>
     </div>
 @endforeach
 </body>

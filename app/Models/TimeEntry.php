@@ -21,7 +21,7 @@ class TimeEntry extends Model
         'employee_id','company_id','type','status',
         'start_date','start_time','raw_start_time','end_date','end_time',
         'hours','worked_minutes','note','location','requested_by','approved_by',
-        'entry_method','is_modified','modified_by',
+        'entry_method','is_modified','modified_by','auto_corrected',
         'needs_review','overtime_delta_minutes','overtime_settled_at',
     ];
 
@@ -35,6 +35,7 @@ class TimeEntry extends Model
         'end_time'    => 'datetime:H:i:s',
         'hours'      => 'decimal:2',
         'is_modified' => 'bool',
+        'auto_corrected' => 'bool',
         'needs_review' => 'bool',
         'overtime_settled_at' => 'datetime',
     ];
