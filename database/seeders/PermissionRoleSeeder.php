@@ -63,6 +63,7 @@ class PermissionRoleSeeder extends Seeder
             'create time entries',
             'edit time entries',
             'delete time entries',
+            'approve time entries',
         ]);
 
         Role::findByName('user', $guard)->syncPermissions([

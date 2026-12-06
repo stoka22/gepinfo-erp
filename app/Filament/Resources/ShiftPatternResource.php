@@ -51,7 +51,12 @@ class ShiftPatternResource extends Resource
                     return array_reduce($state ?? [], fn ($sum, $bit) => $sum + (int)$bit, 0);
                 })
                 ->dehydrated(true),
-                
+
+            Forms\Components\Toggle::make('works_on_holidays')
+                ->label('Munkaszüneti napon is dolgozik')
+                ->helperText('Folyamatos/megszakítás nélküli üzemi váltásoknál kapcsold be: ekkor a fenti napok a hivatalos munkaszüneti napokon (pl. aug. 20.) is munkanapnak számítanak az erre a mintára beosztott dolgozóknál, nem csak a hétvégi/ünnepi pihenőnapon. Kikapcsolva (alapértelmezett) az ünnep marad szabadnap, a hétköznapi mintáknál ahogy eddig.')
+                ->columnSpanFull(),
+
             Forms\Components\TimePicker::make('start_time')
                 ->label('Műszak kezdete')->seconds(false)->required(),
 

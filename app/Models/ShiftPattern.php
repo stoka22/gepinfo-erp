@@ -7,8 +7,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ShiftPattern extends Model
 {
-    protected $fillable = ['name', 'start_time', 'end_time', 'days_mask']; // ← add ide!
-    protected $casts = ['days_mask' => 'integer'];
+    protected $fillable = ['name', 'start_time', 'end_time', 'days_mask', 'works_on_holidays']; // ← add ide!
+    protected $casts = ['days_mask' => 'integer', 'works_on_holidays' => 'boolean'];
 
     public static function dayMap(): array {
         // 1<<0=1=H, 1<<1=2=K, … 1<<6=64=V

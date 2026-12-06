@@ -272,6 +272,7 @@ class TimeEntryTable
                     ->action(function (TimeEntry $r) {
                         $r->status = TimeEntryStatus::Approved;
                         $r->approved_by = Auth::id();
+                        $r->needs_review = false;
                         $r->save();
                     }),
 
@@ -289,6 +290,7 @@ class TimeEntryTable
                     ->action(function (TimeEntry $r) {
                         $r->status = TimeEntryStatus::Rejected;
                         $r->approved_by = Auth::id();
+                        $r->needs_review = false;
                         $r->save();
                     }),
 
@@ -331,6 +333,7 @@ class TimeEntryTable
                                 $r->update([
                                     'status' => TimeEntryStatus::Approved,
                                     'approved_by' => Auth::id(),
+                                    'needs_review' => false,
                                 ]);
                                 $approvedCount++;
                             } else {

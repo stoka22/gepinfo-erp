@@ -43,9 +43,6 @@ class WorkdayResolver
         if ($this->isRestDayOverride($date)) {
             return false;
         }
-        if ($this->holidayName($date) !== null) {
-            return false;
-        }
 
         $year = (int) $date->year;
         $overrides = config("hu_workcalendar.overrides.{$year}", []);
@@ -54,6 +51,16 @@ class WorkdayResolver
         }
 
         $pattern = $employee->shiftPatternOn($date);
+
+        if ($this->holidayName($date) !== null) {
+            // Csak a kifejezetten "munkaszüneti napon is dolgozik"-ra kapcsolt minta (pl.
+            // folyamatos/megszakítás nélküli üzemi váltás) töri át az ünnepet -- egy sima
+            // Hétfő-Péntek mintánál az adott hetinap önmagában MÉG munkanap lenne a mintája
+            // szerint, de az ünnep nekik is szabadnap marad, hacsak admin külön be nem
+            // kapcsolja ezt a jelölőt a mintán.
+            return $pattern !== null && $pattern->works_on_holidays && $pattern->appliesToDow($date->dayOfWeekIso - 1);
+        }
+
         if ($pattern) {
             return $pattern->appliesToDow($date->dayOfWeekIso - 1);
         }
