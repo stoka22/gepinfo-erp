@@ -52,7 +52,9 @@ class FlagMissingPresenceDays extends Command
 
         $created = 0;
 
-        foreach (Employee::query()->get() as $employee) {
+        // Alkalmi munkavállalónak nincs rögzített munkarendje/szabadság-jogosultsága -- nem
+        // kaphat automatikusan "hiányzó nap -> felülvizsgálandó szabadság" jelölőt.
+        foreach (Employee::query()->where('employment_type', '!=', 'casual')->get() as $employee) {
             $hireDate = $employee->hired_at ? CarbonImmutable::parse($employee->hired_at) : null;
             $rangeStart = ($hireDate && $hireDate->gt($from)) ? $hireDate : $from;
 

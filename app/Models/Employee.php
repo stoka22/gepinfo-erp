@@ -35,6 +35,7 @@ class Employee extends Model
         'created_by_user_id',
         'account_user_id',
         'daily_quota_hours',
+        'employment_type',
     ];
 
     protected function casts(): array

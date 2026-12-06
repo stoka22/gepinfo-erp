@@ -24,8 +24,13 @@ class RebuildVacationBalances extends Command
 
         DB::transaction(function () use ($employees, $year, $calc) {
             foreach ($employees as $e) {
-                // ← Ez számolja ki:  base (20 nap arányosítva) + age_extra (életkor)
-                $res = $calc->calculate($e, $year);
+                // Alkalmi munkavállalónak nincs Mt. szerinti szabadság-jogosultsága -- a
+                // rendes (teljes/rész-munkaidős) számítás helyett mindig 0 napot kap, hogy egy
+                // korábban tévesen felvitt/számolt keret is magától, a következő
+                // újraszámoláskor nullázódjon.
+                $res = ($e->employment_type ?? 'full_time') === 'casual'
+                    ? ['base' => 0.0, 'age_extra' => 0.0]
+                    : $calc->calculate($e, $year);
 
                 // company_id eldöntése: employees.company_id, különben users.company_id (owner)
                 $companyId = null;

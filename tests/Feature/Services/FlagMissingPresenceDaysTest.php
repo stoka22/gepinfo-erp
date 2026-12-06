@@ -64,6 +64,18 @@ it('writes nothing in --dry mode', function () {
     expect(TimeEntry::where('employee_id', $employee->id)->count())->toBe(0);
 });
 
+it('never flags a casual ("alkalmi") employee -- they have no vacation entitlement to place a day against', function () {
+    $company = Company::create(['name' => 'Alkalmi Kft.']);
+    $employee = Employee::create([
+        'name' => 'Alkalmi Teszt', 'company_id' => $company->id, 'hired_at' => '2025-01-01',
+        'employment_type' => 'casual',
+    ]);
+
+    Artisan::call('attendance:flag-missing-days', ['--from' => '2026-01-05', '--to' => '2026-01-05']);
+
+    expect(TimeEntry::where('employee_id', $employee->id)->count())->toBe(0);
+});
+
 it('is idempotent: running twice over the same range does not create duplicate placeholders', function () {
     $company = Company::create(['name' => 'Ismétlés Kft.']);
     $employee = Employee::create(['name' => 'Ismétlés Teszt', 'company_id' => $company->id, 'hired_at' => '2025-01-01']);
