@@ -40,3 +40,22 @@ it('renders the employee edit form', function () {
 
     Livewire::test(EditEmployee::class, ['record' => $employee->getRouteKey()])->assertOk();
 });
+
+// Regressziós teszt: a "position" oszlop (a "Terület" mező) ki volt kommentezve az
+// Employee::$fillable-ból -- az űrlapon beírt/hozzáadott érték mentéskor némán elveszett,
+// sosem íródott az adatbázisba (élesben észlelve: Árki Bence, "Raktáros" terület).
+it('persists the "Terület" (position string) field when saving the edit form', function () {
+    $admin = actingAsAdminForEmployees();
+    $position = \App\Models\Position::create(['company_id' => $admin->company_id, 'name' => 'Operátor', 'active' => true]);
+    $employee = Employee::forceCreate([
+        'name' => 'Árki Bence', 'company_id' => $admin->company_id, 'position_id' => $position->id,
+        'employment_type' => 'full_time', 'daily_quota_hours' => '8.00',
+    ]);
+
+    Livewire::test(EditEmployee::class, ['record' => $employee->getRouteKey()])
+        ->fillForm(['position' => 'Raktáros'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($employee->refresh()->position)->toBe('Raktáros');
+});

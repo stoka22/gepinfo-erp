@@ -28,7 +28,7 @@ class Employee extends Model
         'hired_at',
         'shift',
         'birth_date',
-        // 'position',
+        'position',
         'children_under_16',
         'is_disabled',
         'company_id',
