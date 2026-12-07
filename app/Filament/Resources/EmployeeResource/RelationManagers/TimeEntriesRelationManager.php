@@ -25,6 +25,8 @@ use Filament\Resources\RelationManagers\RelationManager;
 
 class TimeEntriesRelationManager extends RelationManager
 {
+    /** Ld. TimeEntryResource\Forms\TimeEntryForm::OVERTIME_DEBIT doc-kommentjét. */
+    private const OVERTIME_DEBIT = 'overtime_debit';
 
     protected static string $relationship = 'timeEntries';
     protected static string $slug = 'time-entries';
@@ -100,12 +102,23 @@ class TimeEntriesRelationManager extends RelationManager
                     TimeEntryType::Presence->value  => 'Jelenlét',
                     TimeEntryType::Vacation->value  => 'Szabadság',
                     TimeEntryType::Overtime->value  => 'Túlóra',
+                    self::OVERTIME_DEBIT            => 'Csúszó (túlóra terhére)',
                     TimeEntryType::SickLeave->value => 'Táppénz',
                     TimeEntryType::UnauthorizedAbsence->value => 'Igazolatlan távollét',
                 ])
                 ->default(TimeEntryType::Presence->value)
                 ->required()
                 ->live()
+                // Ld. TimeEntryForm.php azonos mezőjének doc-kommentjét: a "Csúszó" nem
+                // valódi adatbázis-érték, egy meglévő negatív órás Túlóra-bejegyzést
+                // betöltéskor vissza kell alakítani rá, különben mindig "Túlóra"-ként
+                // látszódna viszont.
+                ->afterStateHydrated(function (Forms\Set $set, $record) {
+                    if ($record && $record->type?->value === TimeEntryType::Overtime->value && (float) ($record->hours ?? 0) < 0) {
+                        $set('type', self::OVERTIME_DEBIT);
+                    }
+                })
+                ->dehydrateStateUsing(fn ($state) => $state === self::OVERTIME_DEBIT ? TimeEntryType::Overtime->value : $state)
                 ->afterStateUpdated(function ($state, Forms\Set $set, Forms\Get $get) {
                     $type = $state instanceof \BackedEnum ? $state->value : $state;
 
@@ -116,7 +129,7 @@ class TimeEntriesRelationManager extends RelationManager
                         $set('start_time', null);
                         $set('end_time', null);
 
-                        if ($type !== TimeEntryType::Overtime->value) {
+                        if (! in_array($type, [TimeEntryType::Overtime->value, self::OVERTIME_DEBIT], true)) {
                             $set('hours', null);
                         }
                     }
@@ -131,10 +144,11 @@ class TimeEntriesRelationManager extends RelationManager
 
             Forms\Components\DatePicker::make('end_date')
                 ->label('Vég dátum')
-                ->visible(fn (Forms\Get $get) =>
-                    ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) !== TimeEntryType::Overtime->value
-                    && ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) !== TimeEntryType::Presence->value
-                )
+                ->visible(fn (Forms\Get $get) => ! in_array(
+                    $get('type') instanceof \BackedEnum ? $get('type')->value : $get('type'),
+                    [TimeEntryType::Overtime->value, self::OVERTIME_DEBIT, TimeEntryType::Presence->value],
+                    true
+                ))
                 ->afterOrEqual('start_date')
                 ->afterStateUpdated(fn ($state, Forms\Set $set, Forms\Get $get) => static::recalcPresence($set, $get)),
 
@@ -157,10 +171,24 @@ class TimeEntriesRelationManager extends RelationManager
                 ->afterStateUpdated(fn ($state, Forms\Set $set, Forms\Get $get) => static::recalcPresence($set, $get)),
 
             Forms\Components\TextInput::make('hours')->label('Órák')
-                ->helperText('Pozitív: túlóra jóváírás. Negatív: túlóra terhére (Csúszó).')
-                ->numeric()->minValue(-24)->maxValue(24)->step(0.25)
+                ->helperText('Mindig a nagyságot add meg (pozitív szám) -- az előjelet a Típus (Túlóra = jóváírás, Csúszó = terhére) dönti el.')
+                ->numeric()->minValue(0.25)->maxValue(24)->step(0.25)
                 ->dehydrated(true)
-                ->visible(fn(Forms\Get $get) => $get('type') === TimeEntryType::Overtime->value),
+                ->visible(fn (Forms\Get $get) => in_array(
+                    $get('type') instanceof \BackedEnum ? $get('type')->value : $get('type'),
+                    [TimeEntryType::Overtime->value, self::OVERTIME_DEBIT],
+                    true
+                ))
+                // Ld. TimeEntryForm.php azonos mezőjének doc-kommentjét.
+                ->afterStateHydrated(function (Forms\Set $set, $record) {
+                    if ($record && $record->type?->value === TimeEntryType::Overtime->value && (float) ($record->hours ?? 0) < 0) {
+                        $set('hours', abs((float) $record->hours));
+                    }
+                })
+                ->dehydrateStateUsing(function ($state, Forms\Get $get) {
+                    $type = $get('type') instanceof \BackedEnum ? $get('type')->value : $get('type');
+                    return $type === self::OVERTIME_DEBIT && $state !== null ? -abs((float) $state) : $state;
+                }),
 
             Forms\Components\Select::make('status')
                 ->label(fn (Forms\Get $get) => $get('type') === TimeEntryType::Presence->value ? 'Jelenlét státusz' : 'Jóváhagyási státusz')
@@ -202,10 +230,14 @@ class TimeEntriesRelationManager extends RelationManager
                 Tables\Columns\BadgeColumn::make('type')
                     ->label('Típus')
 
-                    ->color(function ($state) {
+                    ->color(function ($state, TimeEntry $record) {
                         $val = $state instanceof \BackedEnum
                             ? $state->value
                             : ($state instanceof \UnitEnum ? $state->name : $state);
+
+                        if ($val === 'overtime' && (float) ($record->hours ?? 0) < 0) {
+                            return 'danger';
+                        }
 
                         return match ($val) {
                             'vacation'  => 'warning',
@@ -217,10 +249,14 @@ class TimeEntriesRelationManager extends RelationManager
                             default     => 'gray',
                         };
                     })
-                    ->formatStateUsing(function ($state) {
+                    ->formatStateUsing(function ($state, TimeEntry $record) {
                         $val = $state instanceof \BackedEnum
                             ? $state->value
                             : ($state instanceof \UnitEnum ? $state->name : $state);
+
+                        if ($val === 'overtime' && (float) ($record->hours ?? 0) < 0) {
+                            return 'Csúszó';
+                        }
 
                         return match ($val) {
                             'vacation'   => 'Szabadság',

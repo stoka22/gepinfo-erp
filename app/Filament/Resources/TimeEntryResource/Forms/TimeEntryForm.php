@@ -13,6 +13,15 @@ use App\Filament\Resources\TimeEntryResource;
 
 class TimeEntryForm
 {
+    /**
+     * Nem valódi TimeEntryType eset -- a "Típus" választóban megjelenő, önálló "Csúszó"
+     * opció, ami ténylegesen TimeEntryType::Overtime-ként mentődik el, negatív órával (a
+     * túlóra-keret terhére). Az előjelet a felhasználónak sosem kell megadnia: a mezőkön
+     * megadott (mindig pozitív) nagyságot a mentéskor a Típus dönti el, hogy jóváírás
+     * (Túlóra) vagy terhelés (Csúszó) lesz-e belőle.
+     */
+    private const OVERTIME_DEBIT = 'overtime_debit';
+
     /** presence típushoz: hours számítása és status beállítása */
     protected static function recalcPresence(Set $set, Get $get): void
     {
@@ -95,12 +104,22 @@ class TimeEntryForm
                         TimeEntryType::Presence->value  => 'Jelenlét',
                         TimeEntryType::Vacation->value  => 'Szabadság',
                         TimeEntryType::Overtime->value  => 'Túlóra',
+                        self::OVERTIME_DEBIT            => 'Csúszó (túlóra terhére)',
                         TimeEntryType::SickLeave->value => 'Táppénz',
                         TimeEntryType::UnauthorizedAbsence->value => 'Igazolatlan távollét',
                     ])
                     ->default(TimeEntryType::Presence->value)
                     ->required()
                     ->live()
+                    // Betöltéskor a "Csúszó" nem tárolt, saját adatbázis-érték -- egy meglévő
+                    // negatív órás Túlóra-bejegyzést ide kell visszaalakítani, különben az
+                    // admin mindig "Túlóra"-ként látná viszont a már Csúszóként mentett sort.
+                    ->afterStateHydrated(function (Set $set, $record) {
+                        if ($record && $record->type?->value === TimeEntryType::Overtime->value && (float) ($record->hours ?? 0) < 0) {
+                            $set('type', self::OVERTIME_DEBIT);
+                        }
+                    })
+                    ->dehydrateStateUsing(fn ($state) => $state === self::OVERTIME_DEBIT ? TimeEntryType::Overtime->value : $state)
                     ->afterStateUpdated(function ($state, Set $set, Get $get) {
                         $type = $state instanceof \BackedEnum ? $state->value : $state;
 
@@ -111,7 +130,7 @@ class TimeEntryForm
                             $set('start_time', null);
                             $set('end_time', null);
 
-                            if ($type !== TimeEntryType::Overtime->value) {
+                            if (! in_array($type, [TimeEntryType::Overtime->value, self::OVERTIME_DEBIT], true)) {
                                 $set('hours', null);
                             }
                         }
@@ -148,10 +167,11 @@ class TimeEntryForm
 
                 Forms\Components\DatePicker::make('end_date')
                     ->label('Vége')
-                    ->visible(fn (Get $get) =>
-                        ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) !== 'overtime'
-                        && ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) !== 'presence'
-                    )
+                    ->visible(fn (Get $get) => ! in_array(
+                        $get('type') instanceof \BackedEnum ? $get('type')->value : $get('type'),
+                        ['overtime', self::OVERTIME_DEBIT, 'presence'],
+                        true
+                    ))
                     ->afterStateUpdated(fn ($state, Set $set, Get $get) => static::recalcPresence($set, $get))
                     ->afterOrEqual('start_date'),
 
@@ -181,15 +201,29 @@ class TimeEntryForm
 
                 Forms\Components\TextInput::make('hours')
                     ->label('Órák')
-                    ->helperText('Pozitív: túlóra jóváírás. Negatív: túlóra terhére (Csúszó).')
+                    ->helperText('Mindig a nagyságot add meg (pozitív szám) -- az előjelet a Típus (Túlóra = jóváírás, Csúszó = terhére) dönti el.')
                     ->numeric()
-                    ->minValue(-24)
+                    ->minValue(0.25)
                     ->maxValue(24)
                     ->step(0.25)
                     ->dehydrated(true) // <— FONTOS: rejtve is mentjük (presence esetén a kalkulált értéket)
-                    ->visible(fn (Get $get) =>
-                        ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === 'overtime'
-                    ),
+                    ->visible(fn (Get $get) => in_array(
+                        $get('type') instanceof \BackedEnum ? $get('type')->value : $get('type'),
+                        [TimeEntryType::Overtime->value, self::OVERTIME_DEBIT],
+                        true
+                    ))
+                    // Betöltéskor egy már Csúszóként mentett (negatív órás) bejegyzésnél a
+                    // nagyságot (abszolút értéket) mutatjuk, nem a nyers negatív számot --
+                    // az előjelet mostantól kizárólag a Típus hordozza.
+                    ->afterStateHydrated(function (Set $set, $record) {
+                        if ($record && $record->type?->value === TimeEntryType::Overtime->value && (float) ($record->hours ?? 0) < 0) {
+                            $set('hours', abs((float) $record->hours));
+                        }
+                    })
+                    ->dehydrateStateUsing(function ($state, Get $get) {
+                        $type = $get('type') instanceof \BackedEnum ? $get('type')->value : $get('type');
+                        return $type === self::OVERTIME_DEBIT && $state !== null ? -abs((float) $state) : $state;
+                    }),
 
                 Forms\Components\Textarea::make('note')
                     ->label('Megjegyzés')

@@ -187,13 +187,12 @@ it('keeps the imported raw_start_time untouched when the check-in time itself is
     expect($entry->raw_start_time->format('H:i'))->toBe('05:37');
 });
 
-// A felhasználói visszajelzés alapján: egy felülvizsgálandó (pl. automatikusan, becsült
-// időponttal lezárt) jelenlét-bejegyzést az admin át szeretne tudni sorolni "Túlóra terhére"
-// (Csúszó) típusra, ami a túlóra-keret terhére negatív órával számol el -- ezt korábban a
-// "hours" mező minValue(0.25) korlátja lehetetlenné tette (csak pozitív órát engedett).
-it('lets the admin reclassify a needs_review presence entry as "Túlóra terhére" (Csúszó) with negative hours', function () {
+// A felhasználó jelezte, hogy a negatív órás "Túlóra" bejegyzés nem elég -- a Típus
+// választóban legyen egy önálló, kiválasztható "Csúszó" opció is (nem csak egy negatív
+// szám beírása Túlóra típus mellett). Ld. TimeEntryForm::OVERTIME_DEBIT.
+it('lets the admin pick the synthetic "Csúszó" type option and saves it as negative-hours overtime', function () {
     $admin = editTimeEntryAdmin();
-    $employee = Employee::create(['name' => 'Csúszó Teszt', 'company_id' => $admin->company_id]);
+    $employee = Employee::create(['name' => 'Csúszó Opció Teszt', 'company_id' => $admin->company_id]);
 
     $entry = TimeEntry::forceCreate([
         'employee_id' => $employee->id,
@@ -211,8 +210,8 @@ it('lets the admin reclassify a needs_review presence entry as "Túlóra terhér
     Livewire\Livewire::actingAs($admin)
         ->test(EditTimeEntry::class, ['record' => $entry->getRouteKey()])
         ->fillForm([
-            'type' => 'overtime',
-            'hours' => -2,
+            'type' => 'overtime_debit',
+            'hours' => 2,
             'status' => 'approved',
         ])
         ->call('save')
@@ -221,7 +220,15 @@ it('lets the admin reclassify a needs_review presence entry as "Túlóra terhér
     $entry->refresh();
     expect($entry->type->value)->toBe('overtime');
     expect((float) $entry->hours)->toBe(-2.0);
-    expect($entry->status->value)->toBe('approved');
+
+    // Újratöltve a Típus mezőnek ismét "Csúszó"-ként kell megjelennie, az Órák mezőnek
+    // pedig a pozitív nagyságot (2) kell mutatnia, nem a nyers -2-t.
+    Livewire\Livewire::actingAs($admin)
+        ->test(EditTimeEntry::class, ['record' => $entry->getRouteKey()])
+        ->assertFormSet([
+            'type' => 'overtime_debit',
+            'hours' => 2,
+        ]);
 });
 
 it('sets end_date automatically when creating a new presence entry with a checkout time', function () {

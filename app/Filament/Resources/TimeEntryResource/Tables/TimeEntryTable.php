@@ -37,21 +37,33 @@ class TimeEntryTable
 
                 Tables\Columns\BadgeColumn::make('type')
                     ->label('Típus')
-                    ->color(fn ($state) => match ($state instanceof \BackedEnum ? $state->value : $state) {
-                        'presence'   => 'primary',
-                        'vacation'   => 'warning',
-                        'overtime'   => 'info',
-                        'sick_leave' => 'danger',
-                        'unauthorized_absence' => 'danger',
-                        default      => 'gray',
+                    ->color(function ($state, TimeEntry $record) {
+                        $val = $state instanceof \BackedEnum ? $state->value : $state;
+                        if ($val === 'overtime' && (float) ($record->hours ?? 0) < 0) {
+                            return 'danger';
+                        }
+                        return match ($val) {
+                            'presence'   => 'primary',
+                            'vacation'   => 'warning',
+                            'overtime'   => 'info',
+                            'sick_leave' => 'danger',
+                            'unauthorized_absence' => 'danger',
+                            default      => 'gray',
+                        };
                     })
-                    ->formatStateUsing(fn ($state) => match ($state instanceof \BackedEnum ? $state->value : $state) {
-                        'presence'   => 'Jelenlét',
-                        'vacation'   => 'Szabadság',
-                        'overtime'   => 'Túlóra',
-                        'sick_leave' => 'Táppénz',
-                        'unauthorized_absence' => 'Igazolatlan távollét',
-                        default      => (string) ($state instanceof \BackedEnum ? $state->value : $state),
+                    ->formatStateUsing(function ($state, TimeEntry $record) {
+                        $val = $state instanceof \BackedEnum ? $state->value : $state;
+                        if ($val === 'overtime' && (float) ($record->hours ?? 0) < 0) {
+                            return 'Csúszó';
+                        }
+                        return match ($val) {
+                            'presence'   => 'Jelenlét',
+                            'vacation'   => 'Szabadság',
+                            'overtime'   => 'Túlóra',
+                            'sick_leave' => 'Táppénz',
+                            'unauthorized_absence' => 'Igazolatlan távollét',
+                            default      => (string) $val,
+                        };
                     })
                     ->toggleable(),
 
