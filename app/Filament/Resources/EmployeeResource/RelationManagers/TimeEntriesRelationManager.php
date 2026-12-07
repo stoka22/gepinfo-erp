@@ -439,6 +439,7 @@ class TimeEntriesRelationManager extends RelationManager
                     ,
 
                 Tables\Actions\CreateAction::make()
+                    ->mutateFormDataUsing(fn (array $data): array => $this->mutateFormDataBeforeCreate($data)),
             ])
             ->actions([
                 Tables\Actions\Action::make('reviewAutoCheckout')
@@ -454,7 +455,8 @@ class TimeEntriesRelationManager extends RelationManager
                         $r->save();
                         Notification::make()->title('Felülvizsgálva')->success()->send();
                     }),
-                Tables\Actions\EditAction::make()->label('')->tooltip('Szerkesztés'),
+                Tables\Actions\EditAction::make()->label('')->tooltip('Szerkesztés')
+                    ->mutateFormDataUsing(fn (array $data): array => $this->mutateFormDataBeforeSave($data)),
                 Tables\Actions\Action::make('approve')->label('')->tooltip('Jóváhagyás')->icon('heroicon-o-check-circle')->color('success')
                     ->visible(fn(TimeEntry $r) => Auth::user()?->can('approve', $r) && ($r->status->value ?? $r->status) === 'pending')
                     ->requiresConfirmation()
@@ -487,6 +489,18 @@ class TimeEntriesRelationManager extends RelationManager
             // Presence-nél a hours-t a recalcPresence számolja/a TimeEntryObserver véglegesíti.
             $data['hours'] = null;
         }
+
+        if ($type === TimeEntryType::Presence->value) {
+            // Az "end_date" mező rejtett az űrlapon (Jelenlét mindig egynapos), ezért
+            // szerkesztéskor NEM dehidratálódik -- enélkül a mentés a RÉGI end_date-et
+            // (pl. egy korábbi hibás összevonásból maradt, másnapi dátumot) érintetlenül
+            // hagyná az újonnan beírt kilépési idő mellett, egy >24 órás "szakaszt" adva.
+            // A TimeEntryObserver::settlePresence() ilyenkor null-ra állítja az órát és
+            // örökre needs_review-n tartja a bejegyzést, bármennyit kattint rá az admin a
+            // Jóváhagyásra. Ld. TimeEntryResource\Pages\EditTimeEntry.php azonos logikáját.
+            $data['end_date'] = filled($data['end_time'] ?? null) ? ($data['start_date'] ?? null) : null;
+        }
+
         return $data;
     }
 
