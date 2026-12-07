@@ -93,7 +93,15 @@ class EmployeeTable
                     ->toggleable(true), //isToggledHiddenByDefault:
             ])
             ->filters([
-                TrashedFilter::make(),
+                // A Filament alapértelmezett "Törölt elemek" felirata nem egyezik az
+                // alkalmazás saját, mindenhol használt "Archiválás"/"archivált" szóhasználatával
+                // (ld. DeleteAction feliratai lejjebb) -- emiatt a szűrő a felhasználók számára
+                // gyakorlatilag megtalálhatatlan volt, amikor egy archivált dolgozót kerestek.
+                TrashedFilter::make()
+                    ->label('Archivált dolgozók')
+                    ->placeholder('Csak aktív dolgozók')
+                    ->trueLabel('Aktív + archivált dolgozók')
+                    ->falseLabel('Csak archivált dolgozók'),
 
                 Tables\Filters\SelectFilter::make('company_id')
                     ->label('Munkáltató (primer)')
