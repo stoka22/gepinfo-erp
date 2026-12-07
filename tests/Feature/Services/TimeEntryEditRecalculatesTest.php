@@ -187,6 +187,43 @@ it('keeps the imported raw_start_time untouched when the check-in time itself is
     expect($entry->raw_start_time->format('H:i'))->toBe('05:37');
 });
 
+// A felhasználói visszajelzés alapján: egy felülvizsgálandó (pl. automatikusan, becsült
+// időponttal lezárt) jelenlét-bejegyzést az admin át szeretne tudni sorolni "Túlóra terhére"
+// (Csúszó) típusra, ami a túlóra-keret terhére negatív órával számol el -- ezt korábban a
+// "hours" mező minValue(0.25) korlátja lehetetlenné tette (csak pozitív órát engedett).
+it('lets the admin reclassify a needs_review presence entry as "Túlóra terhére" (Csúszó) with negative hours', function () {
+    $admin = editTimeEntryAdmin();
+    $employee = Employee::create(['name' => 'Csúszó Teszt', 'company_id' => $admin->company_id]);
+
+    $entry = TimeEntry::forceCreate([
+        'employee_id' => $employee->id,
+        'company_id' => $admin->company_id,
+        'type' => 'presence',
+        'status' => 'checked_out',
+        'start_date' => '2026-11-30',
+        'start_time' => '05:23:00',
+        'end_date' => '2026-11-30',
+        'end_time' => '17:23:00',
+        'needs_review' => true,
+        'auto_corrected' => true,
+    ]);
+
+    Livewire\Livewire::actingAs($admin)
+        ->test(EditTimeEntry::class, ['record' => $entry->getRouteKey()])
+        ->fillForm([
+            'type' => 'overtime',
+            'hours' => -2,
+            'status' => 'approved',
+        ])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $entry->refresh();
+    expect($entry->type->value)->toBe('overtime');
+    expect((float) $entry->hours)->toBe(-2.0);
+    expect($entry->status->value)->toBe('approved');
+});
+
 it('sets end_date automatically when creating a new presence entry with a checkout time', function () {
     $admin = editTimeEntryAdmin();
     $employee = Employee::create(['name' => 'Új Bejegyzés', 'company_id' => $admin->company_id]);

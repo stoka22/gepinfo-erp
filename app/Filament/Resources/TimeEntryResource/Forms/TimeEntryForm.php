@@ -181,8 +181,10 @@ class TimeEntryForm
 
                 Forms\Components\TextInput::make('hours')
                     ->label('Órák')
+                    ->helperText('Pozitív: túlóra jóváírás. Negatív: túlóra terhére (Csúszó).')
                     ->numeric()
-                    ->minValue(0.25)
+                    ->minValue(-24)
+                    ->maxValue(24)
                     ->step(0.25)
                     ->dehydrated(true) // <— FONTOS: rejtve is mentjük (presence esetén a kalkulált értéket)
                     ->visible(fn (Get $get) =>

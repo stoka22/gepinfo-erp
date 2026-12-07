@@ -157,7 +157,8 @@ class TimeEntriesRelationManager extends RelationManager
                 ->afterStateUpdated(fn ($state, Forms\Set $set, Forms\Get $get) => static::recalcPresence($set, $get)),
 
             Forms\Components\TextInput::make('hours')->label('Órák')
-                ->numeric()->minValue(0.25)->step(0.25)
+                ->helperText('Pozitív: túlóra jóváírás. Negatív: túlóra terhére (Csúszó).')
+                ->numeric()->minValue(-24)->maxValue(24)->step(0.25)
                 ->dehydrated(true)
                 ->visible(fn(Forms\Get $get) => $get('type') === TimeEntryType::Overtime->value),
 
