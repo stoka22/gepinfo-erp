@@ -82,6 +82,17 @@ class EditTimeEntry extends EditRecord
         ];
     }
 
+    // Felülvizsgálandó bejegyzésnél a Mentés könnyen véletlenül, átgondolás nélkül
+    // kattintható -- ilyenkor kérjünk rá megerősítést.
+    protected function getSaveFormAction(): Actions\Action
+    {
+        return parent::getSaveFormAction()
+            ->requiresConfirmation(fn () => (bool) $this->record->needs_review)
+            ->modalHeading('Felülvizsgálandó bejegyzés mentése')
+            ->modalDescription('Ez a bejegyzés felülvizsgálatra van jelölve. Biztosan mented a módosításokat?')
+            ->modalSubmitActionLabel('Mentés');
+    }
+
     protected function getRedirectUrl(): string
     {
         // A Filament EditRecord::mount() már eltárolja a $this->previousUrl-t (a böngésző
