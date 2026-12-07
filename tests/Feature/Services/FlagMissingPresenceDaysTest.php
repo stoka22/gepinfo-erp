@@ -64,6 +64,24 @@ it('writes nothing in --dry mode', function () {
     expect(TimeEntry::where('employee_id', $employee->id)->count())->toBe(0);
 });
 
+it('does not flag any day covered by a multi-day vacation/sick-leave entry, not just its start_date', function () {
+    $company = Company::create(['name' => 'Több Napos Kft.']);
+    $employee = Employee::create(['name' => 'Több Napos Teszt', 'company_id' => $company->id, 'hired_at' => '2025-01-01']);
+
+    // 2026-01-05 (hétfő) -- 2026-01-09 (péntek): egyetlen, öt napot lefedő szabadság-sor.
+    TimeEntry::create([
+        'employee_id' => $employee->id, 'company_id' => $company->id,
+        'type' => TimeEntryType::Vacation->value, 'status' => TimeEntryStatus::Approved->value,
+        'start_date' => '2026-01-05', 'end_date' => '2026-01-09',
+    ]);
+
+    Artisan::call('attendance:flag-missing-days', ['--from' => '2026-01-05', '--to' => '2026-01-09']);
+
+    // A sor saját start_date-jén kívül eső napokra (06, 07 hétvége, 08, 09) se kerüljön
+    // felülvizsgálandó jelölő -- korábban csak a start_date-et nézte a rendszer.
+    expect(TimeEntry::where('employee_id', $employee->id)->where('needs_review', true)->count())->toBe(0);
+});
+
 it('never flags a casual ("alkalmi") employee -- they have no vacation entitlement to place a day against', function () {
     $company = Company::create(['name' => 'Alkalmi Kft.']);
     $employee = Employee::create([

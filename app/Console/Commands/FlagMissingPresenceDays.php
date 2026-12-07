@@ -9,7 +9,6 @@ use App\Models\TimeEntry;
 use App\Services\Calendar\WorkdayResolver;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
-use Illuminate\Support\Carbon;
 
 /**
  * Napi/időszaki ellenőrzés: minden aktív dolgozó minden munkanapjára (a WorkdayResolver
@@ -62,12 +61,30 @@ class FlagMissingPresenceDays extends Command
                 continue;
             }
 
-            $existingDates = TimeEntry::query()
+            // FONTOS: nem elég a start_date-et nézni -- egy több napos szabadság/táppénz
+            // EGYETLEN sorként van rögzítve (start_date..end_date), ezért egy ilyen sor
+            // puszta start_date-je csak az első napot fedné le, a többit (igazolt
+            // távollét ide, EGYETLEN napra sem kapna figyelmeztetést!) tévesen
+            // "hiányzó napnak" látná a rendszer.
+            $overlapping = TimeEntry::query()
                 ->where('employee_id', $employee->id)
-                ->whereBetween('start_date', [$rangeStart->toDateString(), $to->toDateString()])
-                ->pluck('start_date')
-                ->map(fn ($d) => Carbon::parse($d)->toDateString())
-                ->flip();
+                ->where('start_date', '<=', $to->toDateString())
+                ->where(function ($q) use ($rangeStart) {
+                    $q->where('end_date', '>=', $rangeStart->toDateString())
+                        ->orWhere(function ($q2) use ($rangeStart) {
+                            $q2->whereNull('end_date')->where('start_date', '>=', $rangeStart->toDateString());
+                        });
+                })
+                ->get(['start_date', 'end_date']);
+
+            $existingDates = collect();
+            foreach ($overlapping as $entry) {
+                $entryStart = CarbonImmutable::parse($entry->start_date)->max($rangeStart);
+                $entryEnd = CarbonImmutable::parse($entry->end_date ?? $entry->start_date)->min($to);
+                for ($day = $entryStart; $day->lte($entryEnd); $day = $day->addDay()) {
+                    $existingDates->put($day->toDateString(), true);
+                }
+            }
 
             $d = $rangeStart;
             while ($d->lte($to)) {
