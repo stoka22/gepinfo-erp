@@ -140,15 +140,27 @@ class TimeEntriesRelationManager extends RelationManager
             Forms\Components\DatePicker::make('start_date')
                 ->label('Dátum')
                 ->required()
-                ->afterStateUpdated(fn ($state, Forms\Set $set, Forms\Get $get) => static::recalcPresence($set, $get)),
+                // Jelenlétnél az end_date mező alapértelmezése ezzel egyezik (ld. lent) --
+                // csak akkor térjen el, ha a kilépés ténylegesen másnap történt.
+                ->afterStateUpdated(function ($state, Forms\Set $set, Forms\Get $get) {
+                    $type = $get('type') instanceof \BackedEnum ? $get('type')->value : $get('type');
+                    if ($type === TimeEntryType::Presence->value && ! $get('end_date')) {
+                        $set('end_date', $state);
+                    }
+                    static::recalcPresence($set, $get);
+                }),
 
             Forms\Components\DatePicker::make('end_date')
                 ->label('Vég dátum')
                 ->visible(fn (Forms\Get $get) => ! in_array(
                     $get('type') instanceof \BackedEnum ? $get('type')->value : $get('type'),
-                    [TimeEntryType::Overtime->value, self::OVERTIME_DEBIT, TimeEntryType::Presence->value],
+                    [TimeEntryType::Overtime->value, self::OVERTIME_DEBIT],
                     true
                 ))
+                ->helperText(fn (Forms\Get $get) => ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === TimeEntryType::Presence->value
+                    ? 'Jelenlétnél alapértelmezetten a kezdés napjával egyezik -- csak akkor módosítsd, ha a kilépés ténylegesen másnap történt (pl. éjszakás műszak vagy pótolt hiányzó kilépés).'
+                    : null)
+                ->default(fn (Forms\Get $get) => $get('start_date'))
                 ->afterOrEqual('start_date')
                 ->afterStateUpdated(fn ($state, Forms\Set $set, Forms\Get $get) => static::recalcPresence($set, $get)),
 
@@ -490,15 +502,12 @@ class TimeEntriesRelationManager extends RelationManager
             $data['hours'] = null;
         }
 
-        if ($type === TimeEntryType::Presence->value) {
-            // Az "end_date" mező rejtett az űrlapon (Jelenlét mindig egynapos), ezért
-            // szerkesztéskor NEM dehidratálódik -- enélkül a mentés a RÉGI end_date-et
-            // (pl. egy korábbi hibás összevonásból maradt, másnapi dátumot) érintetlenül
-            // hagyná az újonnan beírt kilépési idő mellett, egy >24 órás "szakaszt" adva.
-            // A TimeEntryObserver::settlePresence() ilyenkor null-ra állítja az órát és
-            // örökre needs_review-n tartja a bejegyzést, bármennyit kattint rá az admin a
-            // Jóváhagyásra. Ld. TimeEntryResource\Pages\EditTimeEntry.php azonos logikáját.
-            $data['end_date'] = filled($data['end_time'] ?? null) ? ($data['start_date'] ?? null) : null;
+        // Az end_date mező immár látható/szerkeszthető Jelenlétnél is (lásd form()), hogy a
+        // ritka, ténylegesen másnapra átnyúló esetet (éjszakás műszak, pótolt hiányzó
+        // kilépés) is lehessen javítani -- ide csak egy tartalék kerül, ha valamiért
+        // mégis üresen érkezne a kilépési idő mellett.
+        if ($type === TimeEntryType::Presence->value && filled($data['end_time'] ?? null) && empty($data['end_date'])) {
+            $data['end_date'] = $data['start_date'] ?? null;
         }
 
         return $data;
