@@ -37,12 +37,15 @@ class CreateTimeEntry extends CreateRecord
                 $data['status'] = \App\Enums\TimeEntryStatus::CheckedIn->value;
             }
 
-            // Az "end_date" mező jelenlétnél rejtett az űrlapon (csak a többnapos
-            // távollét-típusoknál látszik) — enélkül egy kilépési idővel rendelkező, de
-            // korábban hiányos (pl. auto-kiléptetett) bejegyzésen sosem lehetne beállítani,
-            // és a TimeEntryObserver::settlePresence() teljesség-ellenőrzése örökre
-            // elbukna rajta. A jelenlét mindig egynapos, a kilépés dátuma = a belépésé.
-            $data['end_date'] = filled($data['end_time'] ?? null) ? ($data['start_date'] ?? null) : null;
+            // Az "end_date" mező látható/szerkeszthető Jelenlétnél is (a ritka, ténylegesen
+            // másnapra átnyúló esetre, pl. éjszakás műszak vagy pótolt hiányzó kilépés) --
+            // ide csak egy tartalék kerül, ha valamiért mégis üresen érkezne a kilépési idő
+            // mellett, az admin kifejezett választását sosem írjuk felül.
+            if (filled($data['end_time'] ?? null) && empty($data['end_date'])) {
+                $data['end_date'] = $data['start_date'] ?? null;
+            } elseif (empty($data['end_time'] ?? null)) {
+                $data['end_date'] = null;
+            }
         } else {
             if (in_array($data['status'] ?? null, [
                 \App\Enums\TimeEntryStatus::CheckedIn->value,

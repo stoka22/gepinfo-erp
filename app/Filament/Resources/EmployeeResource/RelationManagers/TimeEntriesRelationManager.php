@@ -137,50 +137,55 @@ class TimeEntriesRelationManager extends RelationManager
                     static::recalcPresence($set, $get);
                 }),
 
-            Forms\Components\DatePicker::make('start_date')
-                ->label('Dátum')
-                ->required()
-                // Jelenlétnél az end_date mező alapértelmezése ezzel egyezik (ld. lent) --
-                // csak akkor térjen el, ha a kilépés ténylegesen másnap történt.
-                ->afterStateUpdated(function ($state, Forms\Set $set, Forms\Get $get) {
-                    $type = $get('type') instanceof \BackedEnum ? $get('type')->value : $get('type');
-                    if ($type === TimeEntryType::Presence->value && ! $get('end_date')) {
-                        $set('end_date', $state);
-                    }
-                    static::recalcPresence($set, $get);
-                }),
+            // Egységes elrendezés: a két dátum egymás alatt (bal oszlop), a hozzájuk
+            // tartozó idő mellettük (jobb oszlop) -- ld. TimeEntryForm.php azonos
+            // elrendezését a fő Időbejegyzések oldalon.
+            Forms\Components\Grid::make(2)->schema([
+                Forms\Components\DatePicker::make('start_date')
+                    ->label('Dátum')
+                    ->required()
+                    // Jelenlétnél az end_date mező alapértelmezése ezzel egyezik (ld. lent) --
+                    // csak akkor térjen el, ha a kilépés ténylegesen másnap történt.
+                    ->afterStateUpdated(function ($state, Forms\Set $set, Forms\Get $get) {
+                        $type = $get('type') instanceof \BackedEnum ? $get('type')->value : $get('type');
+                        if ($type === TimeEntryType::Presence->value && ! $get('end_date')) {
+                            $set('end_date', $state);
+                        }
+                        static::recalcPresence($set, $get);
+                    }),
 
-            Forms\Components\DatePicker::make('end_date')
-                ->label('Vég dátum')
-                ->visible(fn (Forms\Get $get) => ! in_array(
-                    $get('type') instanceof \BackedEnum ? $get('type')->value : $get('type'),
-                    [TimeEntryType::Overtime->value, self::OVERTIME_DEBIT],
-                    true
-                ))
-                ->helperText(fn (Forms\Get $get) => ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === TimeEntryType::Presence->value
-                    ? 'Jelenlétnél alapértelmezetten a kezdés napjával egyezik -- csak akkor módosítsd, ha a kilépés ténylegesen másnap történt (pl. éjszakás műszak vagy pótolt hiányzó kilépés).'
-                    : null)
-                ->default(fn (Forms\Get $get) => $get('start_date'))
-                ->afterOrEqual('start_date')
-                ->afterStateUpdated(fn ($state, Forms\Set $set, Forms\Get $get) => static::recalcPresence($set, $get)),
+                Forms\Components\TimePicker::make('start_time')
+                    ->label('Belépés ideje')
+                    ->seconds(false)
+                    // NINCS minutesStep: a bevitelt nem korlátozzuk, a kerekítés mentéskor
+                    // történik (dehydrateStateUsing), a legközelebbi 5 percre.
+                    ->dehydrateStateUsing(fn ($state) => $state ? static::roundToFiveMinutes($state) : $state)
+                    ->visible(fn (Forms\Get $get) => ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === TimeEntryType::Presence->value)
+                    ->required(fn (Forms\Get $get) => ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === TimeEntryType::Presence->value)
+                    ->afterStateUpdated(fn ($state, Forms\Set $set, Forms\Get $get) => static::recalcPresence($set, $get)),
 
-            Forms\Components\TimePicker::make('start_time')
-                ->label('Belépés ideje')
-                ->seconds(false)
-                // NINCS minutesStep: a bevitelt nem korlátozzuk, a kerekítés mentéskor
-                // történik (dehydrateStateUsing), a legközelebbi 5 percre.
-                ->dehydrateStateUsing(fn ($state) => $state ? static::roundToFiveMinutes($state) : $state)
-                ->visible(fn (Forms\Get $get) => ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === TimeEntryType::Presence->value)
-                ->required(fn (Forms\Get $get) => ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === TimeEntryType::Presence->value)
-                ->afterStateUpdated(fn ($state, Forms\Set $set, Forms\Get $get) => static::recalcPresence($set, $get)),
+                Forms\Components\DatePicker::make('end_date')
+                    ->label('Vég dátum')
+                    ->visible(fn (Forms\Get $get) => ! in_array(
+                        $get('type') instanceof \BackedEnum ? $get('type')->value : $get('type'),
+                        [TimeEntryType::Overtime->value, self::OVERTIME_DEBIT],
+                        true
+                    ))
+                    ->helperText(fn (Forms\Get $get) => ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === TimeEntryType::Presence->value
+                        ? 'Jelenlétnél alapértelmezetten a kezdés napjával egyezik -- csak akkor módosítsd, ha a kilépés ténylegesen másnap történt (pl. éjszakás műszak vagy pótolt hiányzó kilépés).'
+                        : null)
+                    ->default(fn (Forms\Get $get) => $get('start_date'))
+                    ->afterOrEqual('start_date')
+                    ->afterStateUpdated(fn ($state, Forms\Set $set, Forms\Get $get) => static::recalcPresence($set, $get)),
 
-            Forms\Components\TimePicker::make('end_time')
-                ->label('Kilépés ideje')
-                ->seconds(false)
-                // NINCS minutesStep: lásd a start_time mező megjegyzését.
-                ->dehydrateStateUsing(fn ($state) => $state ? static::roundToFiveMinutes($state) : $state)
-                ->visible(fn (Forms\Get $get) => ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === TimeEntryType::Presence->value)
-                ->afterStateUpdated(fn ($state, Forms\Set $set, Forms\Get $get) => static::recalcPresence($set, $get)),
+                Forms\Components\TimePicker::make('end_time')
+                    ->label('Kilépés ideje')
+                    ->seconds(false)
+                    // NINCS minutesStep: lásd a start_time mező megjegyzését.
+                    ->dehydrateStateUsing(fn ($state) => $state ? static::roundToFiveMinutes($state) : $state)
+                    ->visible(fn (Forms\Get $get) => ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === TimeEntryType::Presence->value)
+                    ->afterStateUpdated(fn ($state, Forms\Set $set, Forms\Get $get) => static::recalcPresence($set, $get)),
+            ])->columnSpanFull(),
 
             Forms\Components\TextInput::make('hours')->label('Órák')
                 ->helperText('Mindig a nagyságot add meg (pozitív szám) -- az előjelet a Típus (Túlóra = jóváírás, Csúszó = terhére) dönti el.')
@@ -506,8 +511,12 @@ class TimeEntriesRelationManager extends RelationManager
         // ritka, ténylegesen másnapra átnyúló esetet (éjszakás műszak, pótolt hiányzó
         // kilépés) is lehessen javítani -- ide csak egy tartalék kerül, ha valamiért
         // mégis üresen érkezne a kilépési idő mellett.
-        if ($type === TimeEntryType::Presence->value && filled($data['end_time'] ?? null) && empty($data['end_date'])) {
-            $data['end_date'] = $data['start_date'] ?? null;
+        if ($type === TimeEntryType::Presence->value) {
+            if (filled($data['end_time'] ?? null) && empty($data['end_date'])) {
+                $data['end_date'] = $data['start_date'] ?? null;
+            } elseif (empty($data['end_time'] ?? null)) {
+                $data['end_date'] = null;
+            }
         }
 
         return $data;

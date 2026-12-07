@@ -160,44 +160,59 @@ class TimeEntryForm
                         : TimeEntryStatus::Pending->value)
                     ->required(),
 
-                Forms\Components\DatePicker::make('start_date')
-                    ->label('Kezdet')
-                    ->required()
-                    ->afterStateUpdated(fn ($state, Set $set, Get $get) => static::recalcPresence($set, $get)),
+                // Egységes elrendezés: a két dátum egymás alatt (bal oszlop), a hozzájuk
+                // tartozó idő mellettük (jobb oszlop) -- ld. TimeEntriesRelationManager
+                // azonos elrendezését az Alkalmazott oldal "Jelenléti adatok" fülén.
+                Forms\Components\Grid::make(2)->schema([
+                    Forms\Components\DatePicker::make('start_date')
+                        ->label('Kezdet')
+                        ->required()
+                        ->afterStateUpdated(function ($state, Set $set, Get $get) {
+                            $type = $get('type') instanceof \BackedEnum ? $get('type')->value : $get('type');
+                            if ($type === TimeEntryType::Presence->value && ! $get('end_date')) {
+                                $set('end_date', $state);
+                            }
+                            static::recalcPresence($set, $get);
+                        }),
 
-                Forms\Components\DatePicker::make('end_date')
-                    ->label('Vége')
-                    ->visible(fn (Get $get) => ! in_array(
-                        $get('type') instanceof \BackedEnum ? $get('type')->value : $get('type'),
-                        ['overtime', self::OVERTIME_DEBIT, 'presence'],
-                        true
-                    ))
-                    ->afterStateUpdated(fn ($state, Set $set, Get $get) => static::recalcPresence($set, $get))
-                    ->afterOrEqual('start_date'),
+                    Forms\Components\TimePicker::make('start_time')
+                        ->label('Belépés ideje')
+                        ->seconds(false)
+                        // NINCS minutesStep-kerekítés: a fél órás "műszakkezdés" szabály kizárólag a
+                        // túlóra-számításra vonatkozik (ld. OvertimeBalanceService::segmentMinutesForDay),
+                        // a rögzítést/javítást nem korlátozhatja percre pontos bevitelre.
+                        ->visible(fn (Get $get) =>
+                            ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === 'presence'
+                        )
+                        ->required(fn (Get $get) =>
+                            ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === 'presence'
+                        )
+                        ->afterStateUpdated(fn ($state, Set $set, Get $get) => static::recalcPresence($set, $get)),
 
-                Forms\Components\TimePicker::make('start_time')
-                    ->label('Belépés ideje')
-                    ->seconds(false)
-                    // NINCS minutesStep-kerekítés: a fél órás "műszakkezdés" szabály kizárólag a
-                    // túlóra-számításra vonatkozik (ld. OvertimeBalanceService::segmentMinutesForDay),
-                    // a rögzítést/javítást nem korlátozhatja percre pontos bevitelre.
-                    ->visible(fn (Get $get) =>
-                        ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === 'presence'
-                    )
-                    ->required(fn (Get $get) =>
-                        ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === 'presence'
-                    )
-                    ->afterStateUpdated(fn ($state, Set $set, Get $get) => static::recalcPresence($set, $get)),
+                    Forms\Components\DatePicker::make('end_date')
+                        ->label('Vége')
+                        ->visible(fn (Get $get) => ! in_array(
+                            $get('type') instanceof \BackedEnum ? $get('type')->value : $get('type'),
+                            ['overtime', self::OVERTIME_DEBIT],
+                            true
+                        ))
+                        ->helperText(fn (Get $get) => ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === 'presence'
+                            ? 'Jelenlétnél alapértelmezetten a kezdés napjával egyezik -- csak akkor módosítsd, ha a kilépés ténylegesen másnap történt.'
+                            : null)
+                        ->default(fn (Get $get) => $get('start_date'))
+                        ->afterStateUpdated(fn ($state, Set $set, Get $get) => static::recalcPresence($set, $get))
+                        ->afterOrEqual('start_date'),
 
-                /** ÚJ: kilépési idő – csak presence */
-                Forms\Components\TimePicker::make('end_time')
-                    ->label('Kilépés ideje')
-                    ->seconds(false)
-                    // NINCS minutesStep-kerekítés (ld. start_time fenti megjegyzését).
-                    ->visible(fn (Get $get) =>
-                        ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === 'presence'
-                    )
-                    ->afterStateUpdated(fn ($state, Set $set, Get $get) => static::recalcPresence($set, $get)),
+                    /** ÚJ: kilépési idő – csak presence */
+                    Forms\Components\TimePicker::make('end_time')
+                        ->label('Kilépés ideje')
+                        ->seconds(false)
+                        // NINCS minutesStep-kerekítés (ld. start_time fenti megjegyzését).
+                        ->visible(fn (Get $get) =>
+                            ($get('type') instanceof \BackedEnum ? $get('type')->value : $get('type')) === 'presence'
+                        )
+                        ->afterStateUpdated(fn ($state, Set $set, Get $get) => static::recalcPresence($set, $get)),
+                ])->columnSpanFull(),
 
                 Forms\Components\TextInput::make('hours')
                     ->label('Órák')

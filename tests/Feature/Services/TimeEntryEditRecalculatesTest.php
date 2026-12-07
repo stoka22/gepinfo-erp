@@ -122,6 +122,34 @@ it('sets end_date automatically and clears needs_review when correcting a checko
     expect($entry->overtime_delta_minutes)->not->toBeNull(); // a túlóra is elszámolódott
 });
 
+it('keeps an explicitly chosen next-day end_date on a presence entry that genuinely crosses midnight', function () {
+    $admin = editTimeEntryAdmin();
+    $employee = Employee::create(['name' => 'Éjszakás Műszak', 'company_id' => $admin->company_id]);
+
+    $entry = TimeEntry::forceCreate([
+        'employee_id' => $employee->id,
+        'company_id' => $admin->company_id,
+        'type' => 'presence',
+        'status' => 'checked_in',
+        'start_date' => '2026-08-03',
+        'start_time' => '22:00:00',
+        'needs_review' => true,
+    ]);
+
+    Livewire\Livewire::actingAs($admin)
+        ->test(EditTimeEntry::class, ['record' => $entry->getRouteKey()])
+        ->fillForm([
+            'end_date' => '2026-08-04', // most már látható/szerkeszthető mező
+            'end_time' => '06:00',
+        ])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $entry->refresh();
+    expect($entry->end_date->toDateString())->toBe('2026-08-04');
+    expect((float) $entry->hours)->toBe(8.0);
+});
+
 it('clears the imported raw_start_time when an admin corrects the check-in time, so the correction actually becomes visible', function () {
     $admin = editTimeEntryAdmin();
     $employee = Employee::create(['name' => 'Nyers Idő Javítás', 'company_id' => $admin->company_id]);
