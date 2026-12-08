@@ -30,7 +30,7 @@ class FlagMissingPresenceDays extends Command
         {--to= : záró dátum (Y-m-d), alapértelmezett: tegnap}
         {--dry : csak jelentés, nincs írás}';
 
-    protected $description = 'Teljesen üres (semmilyen bejegyzés nélküli) munkanapokra felülvizsgálandó szabadság-jelölőt hoz létre.';
+    protected $description = 'Teljesen üres (semmilyen bejegyzés nélküli) munkanapokra felülvizsgálandó szabadság-jelölőt hoz létre, és törli a már elavult (azóta valódi bejegyzéssel lefedett) jelölőket.';
 
     public function handle(WorkdayResolver $workdayResolver): int
     {
@@ -50,6 +50,7 @@ class FlagMissingPresenceDays extends Command
         }
 
         $created = 0;
+        $cleaned = 0;
 
         // Alkalmi munkavállalónak nincs rögzített munkarendje/szabadság-jogosultsága -- nem
         // kaphat automatikusan "hiányzó nap -> felülvizsgálandó szabadság" jelölőt.
@@ -75,14 +76,37 @@ class FlagMissingPresenceDays extends Command
                             $q2->whereNull('end_date')->where('start_date', '>=', $rangeStart->toDateString());
                         });
                 })
-                ->get(['start_date', 'end_date']);
+                ->get(['id', 'start_date', 'end_date', 'entry_method']);
 
+            // $existingDates: BÁRMELY bejegyzés (a saját korábbi jelölőket is beleértve) --
+            // ez dönti el, kell-e ÚJ jelölőt hozni. $realCoverageDates: KIZÁRÓLAG a valódi
+            // (nem saját jelölő) bejegyzések -- ez dönti el, hogy egy KORÁBBAN létrehozott
+            // jelölő elavulttá vált-e azóta, hogy egy valódi bejegyzés (pl. visszamenőlegesen
+            // feldolgozott terminál-esemény) megérkezett ugyanarra a napra.
             $existingDates = collect();
+            $realCoverageDates = collect();
             foreach ($overlapping as $entry) {
                 $entryStart = CarbonImmutable::parse($entry->start_date)->max($rangeStart);
                 $entryEnd = CarbonImmutable::parse($entry->end_date ?? $entry->start_date)->min($to);
                 for ($day = $entryStart; $day->lte($entryEnd); $day = $day->addDay()) {
                     $existingDates->put($day->toDateString(), true);
+                    if ($entry->entry_method !== 'missing-day') {
+                        $realCoverageDates->put($day->toDateString(), true);
+                    }
+                }
+            }
+
+            foreach ($overlapping->where('entry_method', 'missing-day') as $placeholder) {
+                $dateStr = CarbonImmutable::parse($placeholder->start_date)->toDateString();
+                if ($realCoverageDates->has($dateStr)) {
+                    $this->line(sprintf('%s: %s -- elavult jelölő törölve (azóta valódi bejegyzés fedi)%s', $employee->name, $dateStr, $dry ? ' (dry-run)' : ''));
+                    $cleaned++;
+
+                    if (! $dry) {
+                        // Model-példányon keresztül töröljük (nem whereKey()->delete()-tel), hogy
+                        // a törlés az Auditable trait-en keresztül a napló-táblába is bekerüljön.
+                        $placeholder->delete();
+                    }
                 }
             }
 
@@ -114,7 +138,7 @@ class FlagMissingPresenceDays extends Command
         }
 
         $this->line('---');
-        $this->info(sprintf('Összesen %d hiányzó nap jelölve.%s', $created, $dry ? ' (DRY-RUN, nem íródott az adatbázisba)' : ''));
+        $this->info(sprintf('Összesen %d hiányzó nap jelölve, %d elavult jelölő törölve.%s', $created, $cleaned, $dry ? ' (DRY-RUN, nem íródott az adatbázisba)' : ''));
 
         return self::SUCCESS;
     }
