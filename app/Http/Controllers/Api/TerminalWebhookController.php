@@ -154,6 +154,19 @@ class TerminalWebhookController extends Controller
 
         $open = $baseQuery()->whereNull('end_time')->whereNull('end_date')->orderByDesc('id')->first();
 
+        // A terminál néha napokkal/hetekkel elkésve, csak utólag küld el egy pufferelt
+        // eseményt (pl. ha átmenetileg nem volt hálózati kapcsolat). Ha ennek az időbélyege
+        // a jelenleg nyitott bejegyzés EREDETI kezdése ELŐTTre esik, semmiképp nem lehet ennek
+        // a valódi kilépése -- időben visszafelé menő "kilépés" rögzítése értelmetlen (negatív
+        // időtartamot adna). Élesben azonosítva: Meizner Ferenc, 2026-12-07 -- egy 2026-11-11-i
+        // elkésett esemény tévesen zárt le egy aktuális, aznapi nyitott bejegyzést egy ~1
+        // hónappal korábbi dátummal. Ilyenkor egyszerűen elvetjük az eseményt, nem nyitunk rá
+        // új (visszadátumozott) bejegyzést sem, mert a sorrendje már nem rekonstruálható.
+        if ($open && $ts->lessThan($this->closer->startedAt($open))) {
+            $this->logEvent($request, 'stale_event', 200, 'Az esemény időbélyege korábbi, mint a jelenleg nyitott bejegyzés kezdete -- elkésett/sorrenden kívüli esemény, figyelmen kívül hagyva: ' . $employee->name);
+            return response()->json(['ok' => true, 'ignored' => 'stale_event']);
+        }
+
         // Ha ez az esemény a nyitott bejegyzés EREDETI kezdéséhez képest a visszaállási
         // ablakon (16 óra) TÚL érkezik, már nem fogadjuk el valódi kilépésként (pl. egy
         // elfelejtett kilépés) -- a nyitott bejegyzést a 14 órás becsült határon zárjuk,

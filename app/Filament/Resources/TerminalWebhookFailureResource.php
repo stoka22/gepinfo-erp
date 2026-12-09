@@ -61,6 +61,7 @@ class TerminalWebhookFailureResource extends Resource
                         'no_open_entry'              => 'warning',
                         'validation'                 => 'gray',
                         'no_system_user'              => 'danger',
+                        'stale_event'                => 'warning',
                         default                      => 'gray',
                     })
                     ->formatStateUsing(fn (string $state) => match ($state) {
@@ -72,6 +73,7 @@ class TerminalWebhookFailureResource extends Resource
                         'no_open_entry'              => 'Nincs nyitott belépés',
                         'validation'                 => 'Validációs hiba',
                         'no_system_user'              => 'Nincs rendszerfelhasználó',
+                        'stale_event'                => 'Elkésett esemény',
                         default                      => $state,
                     })
                     ->sortable(),
@@ -115,6 +117,7 @@ class TerminalWebhookFailureResource extends Resource
                         'no_open_entry'              => 'Nincs nyitott belépés',
                         'validation'                 => 'Validációs hiba',
                         'no_system_user'             => 'Nincs rendszerfelhasználó',
+                        'stale_event'                => 'Elkésett esemény',
                     ]),
             ])
             ->actions([

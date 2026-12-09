@@ -169,6 +169,29 @@ it('lets a late checkout within the 16h recovery window overwrite an already aut
     expect($entry->needs_review)->toBeFalse();
 });
 
+// Regressziós teszt: élesben azonosítva (Meizner Ferenc, 2026-12-07) -- a terminál néha
+// napokkal/hetekkel elkésve küld el egy pufferelt eseményt. Ha ennek az időbélyege a
+// jelenleg nyitott bejegyzés EREDETI kezdése előttre esik, ez semmiképp nem lehet a valódi
+// kilépése -- korábban a rendszer ezt mégis hozzápárosította, egy a kezdésnél korábbi
+// (értelmetlen, negatív időtartamú) end_date-et írva be. Mostantól egy ilyen, sorrenden
+// kívüli eseményt egyszerűen elvetünk, a nyitott bejegyzést nem érinti.
+it('ignores a late-arriving event whose timestamp is earlier than the currently open entry\'s start', function () {
+    postTerminalEvent(terminalEvent(['timestamp' => '2026-12-07 05:50:00']))->assertOk();
+
+    postTerminalEvent(terminalEvent(['direction' => 'out', 'timestamp' => '2026-11-11 05:29:05']))
+        ->assertOk()
+        ->assertJson(['ok' => true, 'ignored' => 'stale_event']);
+
+    $entry = TimeEntry::where('employee_id', $this->employee->id)->first();
+    expect(TimeEntry::where('employee_id', $this->employee->id)->count())->toBe(1);
+    expect($entry->status)->toBe(TimeEntryStatus::CheckedIn);
+    expect($entry->start_date->toDateString())->toBe('2026-12-07');
+    expect($entry->end_date)->toBeNull();
+
+    $failure = TerminalWebhookFailure::where('error_code', 'stale_event')->first();
+    expect($failure)->not->toBeNull();
+});
+
 it('is idempotent when the same event_id is sent twice', function () {
     postTerminalEvent(terminalEvent(['event_id' => 'evt-1']))->assertOk();
     postTerminalEvent(terminalEvent(['event_id' => 'evt-1', 'timestamp' => '2026-01-05 08:05:00']))

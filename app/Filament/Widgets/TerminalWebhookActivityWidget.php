@@ -40,6 +40,7 @@ class TerminalWebhookActivityWidget extends BaseWidget
                         'no_open_entry'              => 'Nincs nyitott belépés',
                         'validation'                 => 'Validációs hiba',
                         'no_system_user'             => 'Nincs rendszerfelhasználó',
+                        'stale_event'                => 'Elkésett esemény',
                         default                      => $state,
                     }),
 
