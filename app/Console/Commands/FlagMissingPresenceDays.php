@@ -52,6 +52,21 @@ class FlagMissingPresenceDays extends Command
         $created = 0;
         $cleaned = 0;
 
+        // Egy archivált dolgozóra soha többé nem érkezhet valódi bejegyzés, ami a korábbi
+        // jelölőket elavulttá tenné -- a lenti fő ciklus Employee::query() viszont (helyesen)
+        // kihagyja az archivált dolgozókat, így a jelölőik örökre ottmaradnának. Ezért ezeket
+        // itt, feltétel nélkül eltávolítjuk, mielőtt a tényleges (csak aktív dolgozókra
+        // vonatkozó) hiányzó nap -- felülvizsgálat logika futna.
+        foreach (TimeEntry::whereIn('employee_id', Employee::onlyTrashed()->pluck('id'))->where('entry_method', 'missing-day')->get() as $placeholder) {
+            $employeeName = Employee::withTrashed()->find($placeholder->employee_id)?->name;
+            $this->line(sprintf('%s: %s -- elavult jelölő törölve (archivált dolgozó)%s', $employeeName, CarbonImmutable::parse($placeholder->start_date)->toDateString(), $dry ? ' (dry-run)' : ''));
+            $cleaned++;
+
+            if (! $dry) {
+                $placeholder->delete();
+            }
+        }
+
         // Alkalmi munkavállalónak nincs rögzített munkarendje/szabadság-jogosultsága -- nem
         // kaphat automatikusan "hiányzó nap -> felülvizsgálandó szabadság" jelölőt.
         foreach (Employee::query()->where('employment_type', '!=', 'casual')->get() as $employee) {

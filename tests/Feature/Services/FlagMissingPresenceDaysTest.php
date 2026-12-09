@@ -105,6 +105,20 @@ it('deletes an already-created missing-day placeholder once a real entry for tha
     expect(TimeEntry::where('employee_id', $employee->id)->count())->toBe(1); // csak a valódi bejegyzés maradt
 });
 
+it('deletes a missing-day placeholder left behind once the employee is archived -- no real entry can ever arrive for them again', function () {
+    $company = Company::create(['name' => 'Archiválás Kft.']);
+    $employee = Employee::create(['name' => 'Archiválás Teszt', 'company_id' => $company->id, 'hired_at' => '2025-01-01']);
+
+    Artisan::call('attendance:flag-missing-days', ['--from' => '2026-01-05', '--to' => '2026-01-05']);
+    expect(TimeEntry::where('employee_id', $employee->id)->where('needs_review', true)->count())->toBe(1);
+
+    $employee->delete();
+
+    Artisan::call('attendance:flag-missing-days', ['--from' => '2026-01-05', '--to' => '2026-01-05']);
+
+    expect(TimeEntry::where('employee_id', $employee->id)->count())->toBe(0);
+});
+
 it('never flags a casual ("alkalmi") employee -- they have no vacation entitlement to place a day against', function () {
     $company = Company::create(['name' => 'Alkalmi Kft.']);
     $employee = Employee::create([
